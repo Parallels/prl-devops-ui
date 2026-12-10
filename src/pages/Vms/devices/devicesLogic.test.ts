@@ -1,0 +1,235 @@
+import { describe, expect, it } from 'vitest';
+import type {
+  VmDevice,
+  VmDeviceAddRequest,
+  VmDeviceApiErrorResponse,
+  VmDevicePatchRequest,
+} from '@/interfaces/VmDevice';
+import {
+  canToggleConnectivity,
+  describeDeviceError,
+  deviceSummary,
+  deviceTypeFromName,
+  isSingletonDeviceType,
+  isUnsupportedDevicesApi,
+  mapDeviceError,
+  validateAddRequest,
+  validatePatchRequest,
+} from './devicesLogic';
+
+function deviceWith(overrides: Partial<VmDevice> & { name: string; type: string }): VmDevice {
+  return { enabled: true, ...overrides };
+}
+
+/** Validation tests deliberately feed shapes the types forbid. */
+function addRequestWith(request: Record<string, unknown>): VmDeviceAddRequest {
+  return request as unknown as VmDeviceAddRequest;
+}
+
+function patchRequestWith(request: Record<string, unknown>): VmDevicePatchRequest {
+  return request as unknown as VmDevicePatchRequest;
+}
+
+/** Mirrors what apiService throws: message + statusCode + raw body in details. */
+function apiErrorWith(statusCode: number, body?: VmDeviceApiErrorResponse, message = 'operation failed'): unknown {
+  return { message, statusCode, details: body };
+}
+
+describe('deviceSummary', () => {
+  it('summarises hdd with size, type and image basename', () => {
+    expect(
+      deviceSummary(deviceWith({ name: 'hdd1', type: 'hdd', size_mb: 128, disk_type: 'expand', image: '/a/b/harddisk4.hdd' })),
+    ).toBe('128 MB · expand · harddisk4.hdd');
+  });
+
+  it('marks cdrom without media', () => {
+    expect(deviceSummary(deviceWith({ name: 'cdrom0', type: 'cdrom' }))).toBe('no media');
+    expect(deviceSummary(deviceWith({ name: 'cdrom0', type: 'cdrom', image: '/x/ubuntu.iso', state: 'connected' })))
+      .toBe('ubuntu.iso · connected');
+  });
+
+  it('summarises net, serial and usb', () => {
+    expect(deviceSummary(deviceWith({ name: 'net0', type: 'net', net_type: 'host_only', mac: '00:1C:42:00:00:24', adapter_type: 'virtio' })))
+      .toBe('host_only · 00:1C:42:00:00:24 · virtio');
+    expect(deviceSummary(deviceWith({ name: 'serial0', type: 'serial', socket: '/tmp/s', socket_mode: 'server' })))
+      .toBe('socket /tmp/s (server)');
+    expect(deviceSummary(deviceWith({ name: 'usb', type: 'usb' }))).toBe('');
+  });
+});
+
+describe('type helpers', () => {
+  it('singletons are sound and usb only', () => {
+    expect(isSingletonDeviceType('sound')).toBe(true);
+    expect(isSingletonDeviceType('usb')).toBe(true);
+    expect(isSingletonDeviceType('hdd')).toBe(false);
+  });
+
+  it('connect/disconnect offered for hdd, cdrom and serial only', () => {
+    expect(canToggleConnectivity(deviceWith({ name: 'hdd1', type: 'hdd' }))).toBe(true);
+    expect(canToggleConnectivity(deviceWith({ name: 'cdrom0', type: 'cdrom' }))).toBe(true);
+    expect(canToggleConnectivity(deviceWith({ name: 'serial0', type: 'serial' }))).toBe(true);
+    expect(canToggleConnectivity(deviceWith({ name: 'net0', type: 'net' }))).toBe(false);
+    expect(canToggleConnectivity(deviceWith({ name: 'usb', type: 'usb' }))).toBe(false);
+  });
+
+  it('deviceTypeFromName strips the index', () => {
+    expect(deviceTypeFromName('hdd1')).toBe('hdd');
+    expect(deviceTypeFromName('cdrom12')).toBe('cdrom');
+    expect(deviceTypeFromName('net0')).toBe('net');
+    expect(deviceTypeFromName('usb')).toBe('usb');
+  });
+});
+
+describe('validateAddRequest', () => {
+  it('accepts a plain new hdd', () => {
+    const req: VmDeviceAddRequest = { type: 'hdd', hdd: { size_mb: 4096, disk_type: 'plain', iface: 'sata' } };
+    expect(validateAddRequest(req)).toEqual({});
+  });
+
+  it('accepts attaching an existing hdd image without geometry fields', () => {
+    expect(validateAddRequest({ type: 'hdd', hdd: { image: '/Users/me/disk.hdd' } })).toEqual({});
+  });
+
+  it('accepts usb with no body object', () => {
+    expect(validateAddRequest({ type: 'usb' })).toEqual({});
+  });
+
+  it('rejects hdd with both size_mb and image', () => {
+    const errors = validateAddRequest({ type: 'hdd', hdd: { size_mb: 100, image: '/a/b.hdd' } });
+    expect(Object.keys(errors).length).toBeGreaterThan(0);
+  });
+
+  it('rejects hdd with neither size_mb nor image', () => {
+    expect(validateAddRequest({ type: 'hdd', hdd: {} })).toHaveProperty('hdd.size_mb');
+  });
+
+  it('forbids geometry fields alongside an attached image', () => {
+    const errors = validateAddRequest({ type: 'hdd', hdd: { image: '/a/b.hdd', disk_type: 'expand', split: true } });
+    expect(errors['hdd.disk_type']).toMatch(/not allowed with image/);
+    expect(errors['hdd.split']).toMatch(/not allowed with image/);
+  });
+
+  it('rejects unknown hdd enums and negative position', () => {
+    const errors = validateAddRequest(addRequestWith({ type: 'hdd', hdd: { size_mb: 10, disk_type: 'thin', iface: 'scuzzy', position: -1 } }));
+    expect(errors['hdd.disk_type']).toMatch(/must be one of/);
+    expect(errors['hdd.iface']).toMatch(/must be one of/);
+    expect(errors['hdd.position']).toMatch(/>= 0/);
+  });
+
+  it('requires an absolute cdrom image path', () => {
+    expect(validateAddRequest(addRequestWith({ type: 'cdrom', cdrom: {} }))['cdrom.image']).toMatch(/required/);
+    expect(validateAddRequest({ type: 'cdrom', cdrom: { image: 'ubuntu.iso' } })['cdrom.image']).toMatch(/absolute/);
+  });
+
+  it('requires net_type and validates mac and adapter_type', () => {
+    expect(validateAddRequest(addRequestWith({ type: 'net', net: {} }))['net.net_type']).toMatch(/required/);
+    expect(validateAddRequest({ type: 'net', net: { net_type: 'shared', mac: 'zz:zz' } })['net.mac']).toMatch(/auto or a MAC/);
+    expect(validateAddRequest({ type: 'net', net: { net_type: 'host_only', mac: 'auto', adapter_type: 'virtio' } })).toEqual({});
+  });
+
+  it('serial needs exactly one of output / socket and socket_mode only with socket', () => {
+    expect(validateAddRequest({ type: 'serial', serial: { output: '/tmp/o', socket: '/tmp/s' } })['serial.socket']).toMatch(/exactly one/);
+    expect(validateAddRequest({ type: 'serial', serial: { output: '/tmp/o', socket_mode: 'server' } })['serial.socket_mode']).toMatch(/only allowed with socket/);
+    expect(validateAddRequest({ type: 'serial', serial: { socket: '/tmp/s', socket_mode: 'client' } })).toEqual({});
+  });
+
+  it('rejects values that could smuggle a prlctl flag or break argv', () => {
+    const errors = validateAddRequest({ type: 'sound', sound: { output: '--destroy-image-force' } });
+    expect(errors['sound.output']).toMatch(/must not start with '-'/);
+    const multiline = validateAddRequest({ type: 'sound', sound: { input: 'a\nb' } });
+    expect(multiline['sound.input']).toMatch(/control characters/);
+  });
+
+  it('rejects an unknown type and mismatched sub-objects', () => {
+    expect(validateAddRequest(addRequestWith({ type: 'floppy' }))).toHaveProperty('type');
+    expect(validateAddRequest({ type: 'usb', hdd: { size_mb: 10 } })).toHaveProperty('type');
+    expect(validateAddRequest({ type: 'hdd', hdd: { size_mb: 10 }, net: { net_type: 'shared' } })).toHaveProperty('type');
+  });
+
+  it('requires the matching sub-object for the type', () => {
+    expect(validateAddRequest({ type: 'cdrom' })).toHaveProperty('cdrom');
+  });
+});
+
+describe('validatePatchRequest', () => {
+  it('requires at least one field', () => {
+    expect(validatePatchRequest({})).toHaveProperty('body');
+  });
+
+  it('accepts a plain enable toggle', () => {
+    expect(validatePatchRequest({ enabled: true })).toEqual({});
+  });
+
+  it('rejects an empty hdd patch and a non-positive size', () => {
+    expect(validatePatchRequest({ hdd: {} })['hdd']).toMatch(/empty/);
+    expect(validatePatchRequest({ hdd: { size_mb: 0 } })['hdd.size_mb']).toMatch(/> 0/);
+  });
+
+  it('validates net patch fields like add', () => {
+    expect(validatePatchRequest({ net: {} })['net']).toMatch(/empty/);
+    expect(validatePatchRequest({ net: { net_type: 'bridged' } })).toEqual({});
+    expect(validatePatchRequest(patchRequestWith({ net: { adapter_type: 'ne2000' } }))['net.adapter_type']).toMatch(/must be one of/);
+  });
+
+  it('serial patch keeps the output/socket exclusivity', () => {
+    expect(validatePatchRequest({ serial: {} })['serial.output']).toMatch(/exactly one/);
+    expect(validatePatchRequest({ serial: { socket: '/tmp/s' } })).toEqual({});
+  });
+
+  it('sound patch needs at least one direction', () => {
+    expect(validatePatchRequest({ sound: {} })['sound']).toMatch(/empty/);
+    expect(validatePatchRequest({ sound: { output: '/tmp/o' } })).toEqual({});
+  });
+});
+
+describe('mapDeviceError / describeDeviceError', () => {
+  it('extracts slug and detail from the error stack', () => {
+    const error = apiErrorWith(409, {
+      message: 'This disk is in use by the following snapshots: clean, pre-app',
+      code: 409,
+      stack: [{ error: 'snapshot_in_use', description: 'clean, pre-app' }],
+    });
+    expect(mapDeviceError(error)).toMatchObject({
+      statusCode: 409,
+      slug: 'snapshot_in_use',
+      detail: 'clean, pre-app',
+    });
+    expect(describeDeviceError(error)).toContain('clean, pre-app');
+  });
+
+  it('falls back to the plain message without a stack', () => {
+    const error = apiErrorWith(500, undefined, 'Failed to add device: boom');
+    const ui = mapDeviceError(error);
+    expect(ui.slug).toBeUndefined();
+    expect(ui.message).toBe('Failed to add device: boom');
+  });
+
+  it('reads the body when the thrown object itself is the payload', () => {
+    const error = { statusCode: 400, message: 'bad', stack: [{ error: 'invalid_request' }] };
+    expect(mapDeviceError(error).slug).toBe('invalid_request');
+  });
+
+  it('gives dedicated copy to the common conflicts', () => {
+    expect(describeDeviceError(apiErrorWith(409, { stack: [{ error: 'vm_running' }] }))).toMatch(/stopped/);
+    expect(describeDeviceError(apiErrorWith(409, { stack: [{ error: 'restart_required' }] }))).toMatch(/restarted/);
+    expect(describeDeviceError(apiErrorWith(409, { stack: [{ error: 'image_in_use' }] }))).toMatch(/another virtual machine/);
+    expect(describeDeviceError(apiErrorWith(409, { stack: [{ error: 'already_exists' }] }))).toMatch(/already has/);
+  });
+});
+
+describe('isUnsupportedDevicesApi (v2 capability detection)', () => {
+  it('a bare 404 from a service without the v2 routes is "unsupported"', () => {
+    expect(isUnsupportedDevicesApi(apiErrorWith(404, { message: 'not found' }))).toBe(true);
+    expect(isUnsupportedDevicesApi({ message: 'not found', statusCode: 404 })).toBe(true);
+  });
+
+  it('a 404 carrying a device slug is a real not-found, not missing support', () => {
+    const error = apiErrorWith(404, { message: 'not found', stack: [{ error: 'not_found' }] });
+    expect(isUnsupportedDevicesApi(error)).toBe(false);
+  });
+
+  it('other statuses are never treated as missing support', () => {
+    expect(isUnsupportedDevicesApi(apiErrorWith(409, { stack: [{ error: 'vm_running' }] }))).toBe(false);
+    expect(isUnsupportedDevicesApi(new Error('network down'))).toBe(false);
+  });
+});
