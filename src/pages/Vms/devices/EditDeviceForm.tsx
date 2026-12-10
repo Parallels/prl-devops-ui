@@ -10,13 +10,12 @@ import { useState } from 'react';
 import { Button, FormField, InlinePanel, Input, Select, Toggle } from '@prl/ui-kit';
 import type { ThemeColor } from '@prl/ui-kit';
 import type { VmDevice, VmDevicePatchRequest } from '@/interfaces/VmDevice';
+import { validatePatchRequest, type ValidationErrors } from './devicesLogic';
 import {
   buildPatchRequest,
   editFormStateFromDevice,
-  validatePatchRequest,
   type EditDeviceFormState,
-  type ValidationErrors,
-} from './devicesLogic';
+} from './deviceForms';
 
 export interface EditDeviceFormProps {
   device: VmDevice;

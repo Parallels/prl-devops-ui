@@ -27,11 +27,11 @@ import {
   describeDeviceError,
   describeMutationResult,
   deviceSummary,
-  isDeviceTypeEditable,
   isUnsupportedDevicesApi,
   type DeviceAction,
   type MutationUiResult,
 } from '../devices/devicesLogic';
+import { isDeviceTypeEditable } from '../devices/deviceForms';
 import { AddDeviceForm } from '../devices/AddDeviceForm';
 import { EditDeviceForm } from '../devices/EditDeviceForm';
 

@@ -12,14 +12,16 @@ import { Button, FormField, InlinePanel, Input, Select } from '@prl/ui-kit';
 import type { ThemeColor } from '@prl/ui-kit';
 import type { VmDeviceAddRequest, VmDeviceType } from '@/interfaces/VmDevice';
 import {
+  validateAddRequest,
+  VM_DEVICE_TYPES,
+  type ValidationErrors,
+} from './devicesLogic';
+import {
   buildAddRequest,
   emptyAddDeviceFormState,
   isDeviceTypeAddable,
-  validateAddRequest,
-  VM_DEVICE_TYPES,
   type AddDeviceFormState,
-  type ValidationErrors,
-} from './devicesLogic';
+} from './deviceForms';
 
 export interface AddDeviceFormProps {
   /** Types already present on the VM — hides sound/usb (singletons). */

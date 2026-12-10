@@ -6,23 +6,25 @@ import type {
   VmDevicePatchRequest,
 } from '@/interfaces/VmDevice';
 import {
-  buildAddRequest,
-  buildPatchRequest,
   canToggleConnectivity,
   describeDeviceError,
   describeMutationResult,
   deviceSummary,
   deviceTypeFromName,
-  editFormStateFromDevice,
-  emptyAddDeviceFormState,
-  isDeviceTypeAddable,
-  isDeviceTypeEditable,
   isSingletonDeviceType,
   isUnsupportedDevicesApi,
   mapDeviceError,
   validateAddRequest,
   validatePatchRequest,
 } from './devicesLogic';
+import {
+  buildAddRequest,
+  buildPatchRequest,
+  editFormStateFromDevice,
+  emptyAddDeviceFormState,
+  isDeviceTypeAddable,
+  isDeviceTypeEditable,
+} from './deviceForms';
 
 function deviceWith(overrides: Partial<VmDevice> & { name: string; type: string }): VmDevice {
   return { enabled: true, ...overrides };
@@ -389,7 +391,8 @@ describe('isDeviceTypeEditable', () => {
   });
 });
 
-describe('isUnsupportedDevicesApi (v2 capability detection)', () => {  it('a bare 404 from a service without the v2 routes is "unsupported"', () => {
+describe('isUnsupportedDevicesApi (v2 capability detection)', () => {
+  it('a bare 404 from a service without the v2 routes is "unsupported"', () => {
     expect(isUnsupportedDevicesApi(apiErrorWith(404, { message: 'not found' }))).toBe(true);
     expect(isUnsupportedDevicesApi({ message: 'not found', statusCode: 404 })).toBe(true);
   });
