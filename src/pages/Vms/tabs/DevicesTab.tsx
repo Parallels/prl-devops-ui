@@ -279,16 +279,15 @@ export function DevicesTab({ vm, hostname, isOrchestrator = false }: DevicesTabP
           const connectAction = connectivityAction(row);
           return (
             <span className="inline-flex items-center justify-end gap-1">
-              {connectAction && (
+              {isDeviceTypeEditable(row.type) && (
                 <IconButton
                   variant="ghost"
-                  color={connectAction === 'connect' ? 'green' : 'rose'}
+                  color={themeColor}
                   size="sm"
-                  icon={connectAction === 'connect' ? 'Link' : 'LinkBroken'}
-                  tooltip={`${connectAction === 'connect' ? 'Connect' : 'Disconnect'} ${row.name}`}
-                  disabled={anyBusy}
-                  loading={busyAction === 'connect' || busyAction === 'disconnect'}
-                  onClick={() => void runAction(row, connectAction)}
+                  icon="Edit"
+                  tooltip={`Edit ${row.name}`}
+                  disabled={anyBusy || addingBusy || removingBusy}
+                  onClick={() => { setEditing(row); setError(null); setResult(null); }}
                 />
               )}
               <IconButton
@@ -301,15 +300,16 @@ export function DevicesTab({ vm, hostname, isOrchestrator = false }: DevicesTabP
                 loading={busyAction === 'enable' || busyAction === 'disable'}
                 onClick={() => void runAction(row, row.enabled ? 'disable' : 'enable')}
               />
-              {isDeviceTypeEditable(row.type) && (
+              {connectAction && (
                 <IconButton
                   variant="ghost"
-                  color={themeColor}
+                  color={connectAction === 'connect' ? 'green' : 'rose'}
                   size="sm"
-                  icon="Edit"
-                  tooltip={`Edit ${row.name}`}
-                  disabled={anyBusy || addingBusy || removingBusy}
-                  onClick={() => { setEditing(row); setError(null); setResult(null); }}
+                  icon={connectAction === 'connect' ? 'Link' : 'LinkBroken'}
+                  tooltip={`${connectAction === 'connect' ? 'Connect' : 'Disconnect'} ${row.name}`}
+                  disabled={anyBusy}
+                  loading={busyAction === 'connect' || busyAction === 'disconnect'}
+                  onClick={() => void runAction(row, connectAction)}
                 />
               )}
               <IconButton
