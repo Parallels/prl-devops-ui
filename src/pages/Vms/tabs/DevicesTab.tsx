@@ -14,6 +14,7 @@ import type { Column } from '@prl/ui-kit';
 import { devopsService } from '@/services/devops';
 import { useSession } from '@/contexts/SessionContext';
 import { useSystemSettings } from '@/contexts/SystemSettingsContext';
+import { useUserConfig } from '@/contexts/UserConfigContext';
 import type { VirtualMachine } from '@/interfaces/VirtualMachine';
 import type {
   VmDevice,
@@ -46,6 +47,9 @@ export const DEVICE_CLAIMS = {
   update: ['UPDATE_VM', 'UPDATE'],
 } as const;
 
+/** Persisted column visibility for the devices table (see Vms.tsx slugs). */
+const SLUG_DEVICE_COLS = 'vms::deviceColumns';
+
 // ── Columns ───────────────────────────────────────────────────────────────────
 
 const baseColumns: Column<VmDevice>[] = [
@@ -55,6 +59,7 @@ const baseColumns: Column<VmDevice>[] = [
     accessor: 'name',
     sortable: true,
     width: 110,
+    hideable: false,
     render: (row) => (
       <span className="font-mono text-xs font-medium text-neutral-800 dark:text-neutral-200">{row.name}</span>
     ),
@@ -75,6 +80,8 @@ const baseColumns: Column<VmDevice>[] = [
     header: 'Status',
     align: 'center',
     width: 140,
+    hideable: true,
+    defaultHidden: true,
     render: (row) => (
       <span className="inline-flex items-center gap-1">
         {row.enabled ? (
@@ -91,6 +98,8 @@ const baseColumns: Column<VmDevice>[] = [
   {
     id: 'details',
     header: 'Details',
+    hideable: true,
+    defaultHidden: true,
     render: (row) => (
       <span className="block truncate font-mono text-xs text-neutral-500 dark:text-neutral-400" title={deviceSummary(row)}>
         {deviceSummary(row) || '—'}
@@ -110,8 +119,15 @@ export interface DevicesTabProps {
 export function DevicesTab({ vm, hostname, isOrchestrator = false }: DevicesTabProps) {
   const { hasAnyClaim } = useSession();
   const { themeColor } = useSystemSettings();
+  const { getConfig, setConfig } = useUserConfig();
   const canRead = hasAnyClaim([...DEVICE_CLAIMS.read]);
   const canUpdate = hasAnyClaim([...DEVICE_CLAIMS.update]);
+
+  const columnVisibility = getConfig<Record<string, boolean>>(SLUG_DEVICE_COLS, {});
+  const handleColumnVisibilityChange = useCallback(
+    (visibility: Record<string, boolean>) => { void setConfig(SLUG_DEVICE_COLS, visibility); },
+    [setConfig],
+  );
 
   const [deviceList, setDeviceList] = useState<VmDeviceList | null>(null);
   const [loading, setLoading] = useState(false);
@@ -257,6 +273,7 @@ export function DevicesTab({ vm, hostname, isOrchestrator = false }: DevicesTabP
         header: '',
         align: 'right',
         width: 250,
+        isActionsColumn: true,
         render: (row) => {
           const busyAction = actionLoading[row.name];
           const isConnectRow = row.state === 'connected';
@@ -406,6 +423,9 @@ export function DevicesTab({ vm, hostname, isOrchestrator = false }: DevicesTabP
         noBorders
         stickyHeader
         fullHeight
+        showColumnSelector
+        columnVisibility={columnVisibility}
+        onColumnVisibilityChange={handleColumnVisibilityChange}
         defaultSort={{ columnId: 'name', direction: 'asc' }}
         loading={loading}
         emptyState={
