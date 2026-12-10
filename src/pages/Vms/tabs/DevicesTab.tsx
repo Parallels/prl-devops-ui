@@ -272,7 +272,7 @@ export function DevicesTab({ vm, hostname, isOrchestrator = false }: DevicesTabP
         id: 'actions',
         header: '',
         align: 'right',
-        width: 250,
+        width: 160,
         isActionsColumn: true,
         render: (row) => {
           const busyAction = actionLoading[row.name];
@@ -280,28 +280,27 @@ export function DevicesTab({ vm, hostname, isOrchestrator = false }: DevicesTabP
           return (
             <span className="inline-flex items-center justify-end gap-1">
               {connectAction && (
-                <Button
-                  size="xs"
-                  variant="outline"
-                  color="slate"
-                  leadingIcon={connectAction === 'connect' ? 'Link' : 'Unlink'}
+                <IconButton
+                  variant="ghost"
+                  color={connectAction === 'connect' ? 'green' : 'rose'}
+                  size="sm"
+                  icon={connectAction === 'connect' ? 'Link' : 'LinkBroken'}
+                  tooltip={`${connectAction === 'connect' ? 'Connect' : 'Disconnect'} ${row.name}`}
                   disabled={anyBusy}
                   loading={busyAction === 'connect' || busyAction === 'disconnect'}
                   onClick={() => void runAction(row, connectAction)}
-                >
-                  {connectAction === 'disconnect' ? 'Disconnect' : 'Connect'}
-                </Button>
+                />
               )}
-              <Button
-                size="xs"
-                variant="outline"
-                color="slate"
+              <IconButton
+                variant="ghost"
+                color={row.enabled ? 'rose' : 'green'}
+                size="sm"
+                icon={row.enabled ? 'SwitchOff' : 'SwitchOn'}
+                tooltip={`${row.enabled ? 'Disable' : 'Enable'} ${row.name}`}
                 disabled={anyBusy}
                 loading={busyAction === 'enable' || busyAction === 'disable'}
                 onClick={() => void runAction(row, row.enabled ? 'disable' : 'enable')}
-              >
-                {row.enabled ? 'Disable' : 'Enable'}
-              </Button>
+              />
               {isDeviceTypeEditable(row.type) && (
                 <IconButton
                   variant="ghost"
