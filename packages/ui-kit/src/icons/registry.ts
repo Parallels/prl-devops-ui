@@ -69,6 +69,7 @@ import { Star } from "./components/Star";
 import { Stop } from "./components/Stop";
 import { Sun } from "./components/Sun";
 import { Suspend } from "./components/Suspend";
+import { SwitchOn } from "./components/SwitchOn";
 import { ThemeAuto } from "./components/ThemeAuto";
 import { ThemeDark } from "./components/ThemeDark";
 import { ThemeLight } from "./components/ThemeLight";
@@ -215,6 +216,7 @@ export type IconName =
   | "Stop"
   | "Sun"
   | "Suspend"
+  | "SwitchOn"
   | "ThemeAuto"
   | "ThemeDark"
   | "ThemeLight"
@@ -364,6 +366,7 @@ export const iconRegistry: Record<
   Stop: Stop,
   Sun: Sun,
   Suspend: Suspend,
+  SwitchOn: SwitchOn,
   ThemeAuto: ThemeAuto,
   ThemeDark: ThemeDark,
   ThemeLight: ThemeLight,
