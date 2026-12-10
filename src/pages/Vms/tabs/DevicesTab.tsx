@@ -24,7 +24,7 @@ import type {
   VmDeviceRemoveImageMode,
 } from '@/interfaces/VmDevice';
 import {
-  canToggleConnectivity,
+  connectivityAction,
   describeDeviceError,
   describeMutationResult,
   deviceSummary,
@@ -276,19 +276,19 @@ export function DevicesTab({ vm, hostname, isOrchestrator = false }: DevicesTabP
         isActionsColumn: true,
         render: (row) => {
           const busyAction = actionLoading[row.name];
-          const isConnectRow = row.state === 'connected';
+          const connectAction = connectivityAction(row);
           return (
             <span className="inline-flex items-center justify-end gap-1">
-              {canToggleConnectivity(row) && (
+              {connectAction && (
                 <Button
                   size="xs"
                   variant="outline"
                   color="slate"
                   disabled={anyBusy}
                   loading={busyAction === 'connect' || busyAction === 'disconnect'}
-                  onClick={() => void runAction(row, isConnectRow ? 'disconnect' : 'connect')}
+                  onClick={() => void runAction(row, connectAction)}
                 >
-                  {isConnectRow ? 'Disconnect' : 'Connect'}
+                  {connectAction === 'disconnect' ? 'Disconnect' : 'Connect'}
                 </Button>
               )}
               <Button

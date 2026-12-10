@@ -50,6 +50,20 @@ export function isSingletonDeviceType(type: string): boolean {
   return SINGLETON_TYPES.includes(type);
 }
 
+/**
+ * Which connectivity action a row should offer, or null when the device
+ * type is not connectable. `state` is only reported for hdd *when pending*
+ * (models/vm_device.go), so an hdd without a state is connected; cdrom,
+ * serial and fdd always carry their state.
+ */
+export function connectivityAction(device: VmDevice): 'connect' | 'disconnect' | null {
+  if (!canToggleConnectivity(device)) return null;
+  if (device.type === 'hdd') {
+    return device.state === 'disconnected' ? 'connect' : 'disconnect';
+  }
+  return device.state === 'connected' ? 'disconnect' : 'connect';
+}
+
 export function canToggleConnectivity(device: VmDevice): boolean {
   return CONNECTABLE_TYPES.includes(device.type);
 }

@@ -7,6 +7,7 @@ import type {
 } from '@/interfaces/VmDevice';
 import {
   canToggleConnectivity,
+  connectivityAction,
   describeDeviceError,
   describeMutationResult,
   deviceSummary,
@@ -79,6 +80,20 @@ describe('type helpers', () => {
     expect(canToggleConnectivity(deviceWith({ name: 'serial0', type: 'serial' }))).toBe(true);
     expect(canToggleConnectivity(deviceWith({ name: 'net0', type: 'net' }))).toBe(false);
     expect(canToggleConnectivity(deviceWith({ name: 'usb', type: 'usb' }))).toBe(false);
+  });
+
+  it('offers Disconnect for an hdd without state — state only appears when pending', () => {
+    // models/vm_device.go: hdd state is set "only when pending"; absent = connected.
+    expect(connectivityAction(deviceWith({ name: 'hdd0', type: 'hdd' }))).toBe('disconnect');
+    expect(connectivityAction(deviceWith({ name: 'hdd0', type: 'hdd', state: 'connected' }))).toBe('disconnect');
+    expect(connectivityAction(deviceWith({ name: 'hdd0', type: 'hdd', state: 'disconnected' }))).toBe('connect');
+  });
+
+  it('derives cdrom/serial actions from their always-present state', () => {
+    expect(connectivityAction(deviceWith({ name: 'cdrom0', type: 'cdrom', state: 'connected' }))).toBe('disconnect');
+    expect(connectivityAction(deviceWith({ name: 'cdrom0', type: 'cdrom', state: 'disconnected' }))).toBe('connect');
+    expect(connectivityAction(deviceWith({ name: 'serial0', type: 'serial' }))).toBe('connect');
+    expect(connectivityAction(deviceWith({ name: 'net0', type: 'net', state: 'connected' }))).toBeNull();
   });
 
   it('deviceTypeFromName strips the index', () => {
