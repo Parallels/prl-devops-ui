@@ -7,13 +7,16 @@ import type {
 } from '@/interfaces/VmDevice';
 import {
   buildAddRequest,
+  buildPatchRequest,
   canToggleConnectivity,
   describeDeviceError,
   describeMutationResult,
   deviceSummary,
   deviceTypeFromName,
+  editFormStateFromDevice,
   emptyAddDeviceFormState,
   isDeviceTypeAddable,
+  isDeviceTypeEditable,
   isSingletonDeviceType,
   isUnsupportedDevicesApi,
   mapDeviceError,
@@ -259,6 +262,11 @@ describe('describeMutationResult', () => {
     expect(ui.text).toBe('Device hdd1 removed');
   });
 
+  it('reports update', () => {
+    const ui = describeMutationResult('update', 'net0', { ...base, operation: 'set' });
+    expect(ui).toEqual({ tone: 'success', text: 'net0 updated', warnings: [] });
+  });
+
   it('reports the prlctl-assigned name on add', () => {
     const ui = describeMutationResult('add', 'hdd1', {
       ...base,
@@ -318,6 +326,66 @@ describe('isDeviceTypeAddable', () => {
   it('never blocks repeatable types', () => {
     expect(isDeviceTypeAddable('hdd', ['hdd', 'hdd'])).toBe(true);
     expect(isDeviceTypeAddable('net', ['net'])).toBe(true);
+  });
+});
+
+describe('buildPatchRequest', () => {
+  it('sends only changed hdd fields and validates clean', () => {
+    const device = deviceWith({ name: 'hdd0', type: 'hdd', size_mb: 40960, online_compact: false });
+    const original = editFormStateFromDevice(device);
+    const req = buildPatchRequest(device, { ...original, size_mb: '81920', no_fs_resize: true }, original);
+    expect(req).toEqual({ hdd: { size_mb: 81920, no_fs_resize: true } });
+    expect(validatePatchRequest(req)).toEqual({});
+  });
+
+  it('sends an empty hdd object when size is unchanged or invalid', () => {
+    const device = deviceWith({ name: 'hdd0', type: 'hdd', size_mb: 40960 });
+    const original = editFormStateFromDevice(device);
+    expect(buildPatchRequest(device, { ...original, size_mb: '40960' }, original).hdd).toEqual({});
+    expect(buildPatchRequest(device, { ...original, size_mb: 'abc' }, original).hdd).toEqual({});
+  });
+
+  it('sends only changed net fields; bridge iface is always taken', () => {
+    const device = deviceWith({
+      name: 'net0', type: 'net', net_type: 'shared', mac: '00:1C:42:00:00:01', adapter_type: 'virtio',
+    });
+    const original = editFormStateFromDevice(device);
+    const req = buildPatchRequest(
+      device,
+      { ...original, net_type: 'bridged', mac: '00:1C:42:00:00:01', net_iface: 'en0' },
+      original,
+    );
+    expect(req).toEqual({ net: { net_type: 'bridged', iface: 'en0' } });
+  });
+
+  it('prefers serial socket over output and skips unchanged socket mode', () => {
+    const device = deviceWith({ name: 'serial0', type: 'serial', socket: '/tmp/a', socket_mode: 'server' });
+    const original = editFormStateFromDevice(device);
+    const req = buildPatchRequest(
+      device,
+      { ...original, socket: '/tmp/b', socket_mode: 'client', output: '/var/log/x.log' },
+      original,
+    );
+    expect(req).toEqual({ serial: { socket: '/tmp/b', socket_mode: 'client' } });
+    expect(validatePatchRequest(req)).toEqual({});
+
+    const kept = buildPatchRequest(device, original, original);
+    expect(kept.serial).toEqual({});
+  });
+
+  it('sends sound output only when changed', () => {
+    const device = deviceWith({ name: 'sound', type: 'sound', output: 'coreaudio' });
+    const original = editFormStateFromDevice(device);
+    expect(buildPatchRequest(device, original, original).sound).toEqual({});
+    expect(buildPatchRequest(device, { ...original, output: 'null' }, original))
+      .toEqual({ sound: { output: 'null' } });
+  });
+});
+
+describe('isDeviceTypeEditable', () => {
+  it('allows config patches for hdd, net, serial and sound only', () => {
+    expect(['hdd', 'net', 'serial', 'sound'].map(isDeviceTypeEditable)).toEqual([true, true, true, true]);
+    expect(['cdrom', 'usb', 'fdd', ''].map(isDeviceTypeEditable)).toEqual([false, false, false, false]);
   });
 });
 

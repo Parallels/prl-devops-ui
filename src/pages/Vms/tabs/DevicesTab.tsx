@@ -1,21 +1,39 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, EmptyState, IconButton, Pill, Table } from '@prl/ui-kit';
+import {
+  Button,
+  ConfirmInlinePanel,
+  DeleteConfirmInlinePanel,
+  EmptyState,
+  FormField,
+  IconButton,
+  Pill,
+  Select,
+  Table,
+} from '@prl/ui-kit';
 import type { Column } from '@prl/ui-kit';
 import { devopsService } from '@/services/devops';
 import { useSession } from '@/contexts/SessionContext';
 import { useSystemSettings } from '@/contexts/SystemSettingsContext';
 import type { VirtualMachine } from '@/interfaces/VirtualMachine';
-import type { VmDevice, VmDeviceAddRequest, VmDeviceList } from '@/interfaces/VmDevice';
+import type {
+  VmDevice,
+  VmDeviceAddRequest,
+  VmDeviceList,
+  VmDevicePatchRequest,
+  VmDeviceRemoveImageMode,
+} from '@/interfaces/VmDevice';
 import {
   canToggleConnectivity,
   describeDeviceError,
   describeMutationResult,
   deviceSummary,
+  isDeviceTypeEditable,
   isUnsupportedDevicesApi,
   type DeviceAction,
   type MutationUiResult,
 } from '../devices/devicesLogic';
 import { AddDeviceForm } from '../devices/AddDeviceForm';
+import { EditDeviceForm } from '../devices/EditDeviceForm';
 
 // ── Claims ────────────────────────────────────────────────────────────────────
 // Host routes gate reads with LIST_VM; the orchestrator mirrors them with the
@@ -103,6 +121,11 @@ export function DevicesTab({ vm, hostname, isOrchestrator = false }: DevicesTabP
   const [result, setResult] = useState<MutationUiResult | null>(null);
   const [adding, setAdding] = useState(false);
   const [addingBusy, setAddingBusy] = useState(false);
+  const [editing, setEditing] = useState<VmDevice | null>(null);
+  const [editingBusy, setEditingBusy] = useState(false);
+  const [pendingRemove, setPendingRemove] = useState<VmDevice | null>(null);
+  const [removeImageMode, setRemoveImageMode] = useState<VmDeviceRemoveImageMode>('detach');
+  const [removingBusy, setRemovingBusy] = useState(false);
 
   const fetchDevices = useCallback(async () => {
     if (!vm.ID || !canRead) return;
@@ -156,6 +179,55 @@ export function DevicesTab({ vm, hostname, isOrchestrator = false }: DevicesTabP
     }
   }, [hostname, vm.ID, isOrchestrator, fetchDevices]);
 
+  const handleUpdate = useCallback(async (device: VmDevice, request: VmDevicePatchRequest): Promise<boolean> => {
+    if (!vm.ID) return false;
+    setEditingBusy(true);
+    setError(null);
+    setResult(null);
+    try {
+      const response = await devopsService.devices.patchDevice(hostname, vm.ID, device.name, request, isOrchestrator);
+      setResult(describeMutationResult('update', device.name, response));
+      await fetchDevices();
+      return true;
+    } catch (e) {
+      setError(describeDeviceError(e));
+      return false;
+    } finally {
+      setEditingBusy(false);
+    }
+  }, [hostname, vm.ID, isOrchestrator, fetchDevices]);
+
+  const openRemove = useCallback((device: VmDevice) => {
+    setPendingRemove(device);
+    setRemoveImageMode('detach');
+    setError(null);
+    setResult(null);
+  }, []);
+
+  const handleRemove = useCallback(async () => {
+    if (!vm.ID || !pendingRemove) return;
+    const isHdd = pendingRemove.type === 'hdd';
+    const query = isHdd
+      ? {
+          image: removeImageMode,
+          ...(removeImageMode === 'destroy_force' ? { confirm: pendingRemove.name } : {}),
+        }
+      : {};
+    setRemovingBusy(true);
+    setError(null);
+    setResult(null);
+    try {
+      const response = await devopsService.devices.removeDevice(hostname, vm.ID, pendingRemove.name, query, isOrchestrator);
+      setResult(describeMutationResult('remove', pendingRemove.name, response));
+      setPendingRemove(null);
+      await fetchDevices();
+    } catch (e) {
+      setError(describeDeviceError(e));
+    } finally {
+      setRemovingBusy(false);
+    }
+  }, [vm.ID, pendingRemove, removeImageMode, hostname, isOrchestrator, fetchDevices]);
+
   const anyBusy = Object.keys(actionLoading).length > 0;
 
   const handleAdd = useCallback(async (request: VmDeviceAddRequest): Promise<boolean> => {
@@ -184,7 +256,7 @@ export function DevicesTab({ vm, hostname, isOrchestrator = false }: DevicesTabP
         id: 'actions',
         header: '',
         align: 'right',
-        width: 190,
+        width: 250,
         render: (row) => {
           const busyAction = actionLoading[row.name];
           const isConnectRow = row.state === 'connected';
@@ -212,12 +284,32 @@ export function DevicesTab({ vm, hostname, isOrchestrator = false }: DevicesTabP
               >
                 {row.enabled ? 'Disable' : 'Enable'}
               </Button>
+              {isDeviceTypeEditable(row.type) && (
+                <IconButton
+                  variant="ghost"
+                  color={themeColor}
+                  size="sm"
+                  icon="Edit"
+                  tooltip={`Edit ${row.name}`}
+                  disabled={anyBusy || addingBusy || removingBusy}
+                  onClick={() => { setEditing(row); setError(null); setResult(null); }}
+                />
+              )}
+              <IconButton
+                variant="ghost"
+                color="rose"
+                size="sm"
+                icon="Trash"
+                tooltip={`Remove ${row.name}`}
+                disabled={anyBusy || addingBusy || editingBusy}
+                onClick={() => openRemove(row)}
+              />
             </span>
           );
         },
       },
     ];
-  }, [canUpdate, actionLoading, anyBusy, runAction]);
+  }, [canUpdate, actionLoading, anyBusy, runAction, openRemove, addingBusy, editingBusy, removingBusy, themeColor]);
 
   if (unsupported) {
     return (
@@ -337,6 +429,71 @@ export function DevicesTab({ vm, hostname, isOrchestrator = false }: DevicesTabP
           onClose={() => setAdding(false)}
         />
       )}
+
+      {editing && (
+        <EditDeviceForm
+          device={editing}
+          themeColor={themeColor}
+          submitting={editingBusy}
+          onSubmit={(request) => handleUpdate(editing, request)}
+          onClose={() => setEditing(null)}
+        />
+      )}
+
+      {pendingRemove && (() => {
+        const isHdd = pendingRemove.type === 'hdd';
+        const imageModeSelect = isHdd ? (
+          <FormField
+            label="Image file"
+            hint="Hard disk image files on the host can be kept or deleted"
+          >
+            <Select
+              value={removeImageMode}
+              disabled={removingBusy}
+              onChange={(e) => setRemoveImageMode(e.target.value as VmDeviceRemoveImageMode)}
+            >
+              <option value="detach">Keep image file (detach only)</option>
+              <option value="destroy">Delete image file</option>
+              <option value="destroy_force">Force-delete image file (ignore in-use)</option>
+            </Select>
+          </FormField>
+        ) : null;
+        const description = `This will remove ${pendingRemove.name} from ${vm.Name || vm.ID}.`
+          + (isHdd && removeImageMode !== 'detach'
+            ? ' The image file will be deleted from the host and cannot be recovered.'
+            : '');
+        const forceDestroy = isHdd && removeImageMode === 'destroy_force';
+        return forceDestroy ? (
+          <DeleteConfirmInlinePanel
+            isOpen
+            title={`Remove ${pendingRemove.name}`}
+            description={description}
+            icon="Trash"
+            confirmValue={pendingRemove.name}
+            confirmValueLabel="device name"
+            confirmLabel={removingBusy ? 'Removing…' : 'Remove device'}
+            isConfirmDisabled={removingBusy}
+            onClose={() => setPendingRemove(null)}
+            onConfirm={() => void handleRemove()}
+          >
+            {imageModeSelect}
+          </DeleteConfirmInlinePanel>
+        ) : (
+          <ConfirmInlinePanel
+            isOpen
+            title={`Remove ${pendingRemove.name}`}
+            description={description}
+            icon="Trash"
+            confirmLabel={removingBusy ? 'Removing…' : 'Remove device'}
+            confirmColor="danger"
+            isConfirmDisabled={removingBusy}
+            onClose={() => setPendingRemove(null)}
+            onConfirm={() => void handleRemove()}
+          >
+            {imageModeSelect}
+          </ConfirmInlinePanel>
+        );
+      })()}
     </div>
   );
 }

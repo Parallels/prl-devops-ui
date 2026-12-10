@@ -9,14 +9,17 @@
 import type {
   VmDevice,
   VmDeviceAddRequest,
+  VmDeviceAdapterType,
   VmDeviceApiErrorResponse,
   VmDeviceCdromAdd,
   VmDeviceErrorSlug,
   VmDeviceHddAdd,
   VmDeviceMutationResponse,
   VmDeviceNetAdd,
+  VmDeviceNetType,
   VmDevicePatchRequest,
   VmDeviceSerialAdd,
+  VmDeviceSocketMode,
   VmDeviceType,
 } from '@/interfaces/VmDevice';
 
@@ -400,8 +403,99 @@ export function isDeviceTypeAddable(type: VmDeviceType, existingTypes: string[])
   return isSingletonDeviceType(type) ? !existingTypes.includes(type) : true;
 }
 
+// ── edit-device form ────────────────────────────────────────────────────────
+
+/** Types whose configuration is PATCHable beyond `enabled`. */
+export function isDeviceTypeEditable(type: string): boolean {
+  return ['hdd', 'net', 'serial', 'sound'].includes(type);
+}
+
+/** Raw form values for the edit-device form (all inputs are strings). */
+export interface EditDeviceFormState {
+  size_mb: string;
+  no_fs_resize: boolean;
+  online_compact: boolean;
+  net_type: string;
+  mac: string;
+  adapter_type: string;
+  net_iface: string;
+  socket: string;
+  socket_mode: string;
+  output: string;
+}
+
+/** Only fields the user actually changed are sent; the server merges them. */
+export function buildPatchRequest(
+  device: VmDevice,
+  form: EditDeviceFormState,
+  original: EditDeviceFormState,
+): VmDevicePatchRequest {
+  const request: VmDevicePatchRequest = {};
+
+  if (device.type === 'hdd') {
+    const hdd: NonNullable<VmDevicePatchRequest['hdd']> = {};
+    if (form.size_mb.trim() !== '' && form.size_mb !== original.size_mb) {
+      const size = Number(form.size_mb);
+      if (Number.isFinite(size) && size > 0) hdd.size_mb = size;
+    }
+    if (form.no_fs_resize) hdd.no_fs_resize = true;
+    if (form.online_compact !== original.online_compact) hdd.online_compact = form.online_compact;
+    request.hdd = hdd;
+  } else if (device.type === 'net') {
+    const net: NonNullable<VmDevicePatchRequest['net']> = {};
+    const netType = trimmed(form.net_type);
+    const mac = trimmed(form.mac);
+    const adapterType = trimmed(form.adapter_type);
+    const iface = trimmed(form.net_iface);
+    if (netType && netType !== (device.net_type ?? '')) net.net_type = netType as VmDeviceNetType;
+    if (mac && mac !== (device.mac ?? '')) net.mac = mac;
+    if (adapterType && adapterType !== (device.adapter_type ?? '')) {
+      net.adapter_type = adapterType as VmDeviceAdapterType;
+    }
+    if (iface) net.iface = iface; // bridge name is not echoed back by prlctl
+    request.net = net;
+  } else if (device.type === 'serial') {
+    const serial: NonNullable<VmDevicePatchRequest['serial']> = {};
+    const socket = trimmed(form.socket);
+    const output = trimmed(form.output);
+    if (socket && socket !== (device.socket ?? '')) {
+      serial.socket = socket;
+      const mode = trimmed(form.socket_mode) as VmDeviceSocketMode | undefined;
+      if (mode && mode !== (device.socket_mode ?? '')) serial.socket_mode = mode;
+    } else if (output && output !== (device.output ?? '')) {
+      serial.output = output;
+    }
+    request.serial = serial;
+  } else if (device.type === 'sound') {
+    const sound: NonNullable<VmDevicePatchRequest['sound']> = {};
+    const output = trimmed(form.output);
+    // The input source is not echoed back by prlctl, so it is left untouched.
+    if (output && output !== (device.output ?? '')) sound.output = output;
+    request.sound = sound;
+  }
+
+  return request;
+}
+
+/** Seed the edit form from the device's current values. */
+export function editFormStateFromDevice(device: VmDevice): EditDeviceFormState {
+  return {
+    size_mb: device.size_mb ? String(device.size_mb) : '',
+    no_fs_resize: false,
+    online_compact: Boolean(device.online_compact),
+    net_type: device.net_type ?? '',
+    mac: device.mac ?? '',
+    adapter_type: device.adapter_type ?? '',
+    net_iface: '',
+    socket: device.socket ?? '',
+    socket_mode: device.socket_mode ?? '',
+    output: device.output ?? '',
+  };
+}
+
 /** Mirrors `VmDevicePatchRequest.Validate()`: at least one populated field. */
-export function validatePatchRequest(request: VmDevicePatchRequest): ValidationErrors {  const errors: ValidationErrors = {};
+export function validatePatchRequest(request: VmDevicePatchRequest): ValidationErrors {
+  const errors: ValidationErrors = {};
   let fields = 0;
 
   if (request.enabled !== undefined) fields += 1;
@@ -536,7 +630,7 @@ export function describeDeviceError(error: unknown): string {  const ui = mapDev
 
 // ── mutation results ────────────────────────────────────────────────────────
 
-export type DeviceAction = 'enable' | 'disable' | 'connect' | 'disconnect' | 'add' | 'remove';
+export type DeviceAction = 'enable' | 'disable' | 'connect' | 'disconnect' | 'add' | 'update' | 'remove';
 
 export interface MutationUiResult {
   tone: 'success' | 'warning';
@@ -562,6 +656,7 @@ export function describeMutationResult(
     add: response.device?.name
       ? `Device ${response.device.name} added`
       : 'Device added',
+    update: `${deviceName} updated`,
     remove: response.removed
       ? response.removed.image && !response.removed.image_deleted
         ? `Device ${deviceName} detached — image kept at ${response.removed.image}`
