@@ -39,6 +39,7 @@ import { Idea } from "./components/Idea";
 import { Image } from "./components/Image";
 import { Info } from "./components/Info";
 import { Key } from "./components/Key";
+import { Link } from "./components/Link";
 import { LXCOld } from "./components/LXCOld";
 import { LXC } from "./components/LXC";
 import { Log } from "./components/Log";
@@ -181,6 +182,7 @@ export type IconName =
   | "Image"
   | "Info"
   | "Key"
+  | "Link"
   | "LXC-Old"
   | "LXC"
   | "Log"
@@ -326,6 +328,7 @@ export const iconRegistry: Record<
   Image: Image,
   Info: Info,
   Key: Key,
+  Link: Link,
   "LXC-Old": LXCOld,
   LXC: LXC,
   Log: Log,

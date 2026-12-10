@@ -284,6 +284,7 @@ export function DevicesTab({ vm, hostname, isOrchestrator = false }: DevicesTabP
                   size="xs"
                   variant="outline"
                   color="slate"
+                  leadingIcon={connectAction === 'connect' ? 'Link' : undefined}
                   disabled={anyBusy}
                   loading={busyAction === 'connect' || busyAction === 'disconnect'}
                   onClick={() => void runAction(row, connectAction)}
