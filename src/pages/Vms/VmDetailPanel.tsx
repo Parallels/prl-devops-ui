@@ -6,7 +6,9 @@ import { useSystemSettings } from '@/contexts/SystemSettingsContext';
 import { VirtualMachine } from '@/interfaces/VirtualMachine';
 import { OsIcon } from '@/utils/virtualMachine';
 import { getStateTone } from '@/utils/vmUtils';
+import { useSession } from '@/contexts/SessionContext';
 import { SnapshotsTab } from './tabs/SnapshotsTab';
+import { DevicesTab, DEVICE_CLAIMS } from './tabs/DevicesTab';
 
 // ── Shared helpers (also used by table columns in Vms.tsx) ──────────────────
 
@@ -223,7 +225,10 @@ export interface VmDetailContentProps {
 
 export function VmDetailContent({ vm, hostname, isOrchestrator }: VmDetailContentProps) {
   const { themeColor } = useSystemSettings();
+  const { hasAnyClaim } = useSession();
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+
+  const canReadDevices = hasAnyClaim([...DEVICE_CLAIMS.read]);
 
   const state = (vm.State ?? '').toLowerCase();
   const isRunning = state === 'running';
@@ -387,6 +392,9 @@ export function VmDetailContent({ vm, hostname, isOrchestrator }: VmDetailConten
           { id: 'hardware',   label: 'Hardware',   panel: <HardwareTab vm={vm} /> },
           { id: 'settings',   label: 'Settings',   panel: <SettingsTab vm={vm} /> },
           { id: 'snapshots',  label: 'Snapshots',  panel: <SnapshotsTab vm={vm} hostname={hostname} isOrchestrator={isOrchestrator} /> },
+          ...(canReadDevices ? [
+            { id: 'devices',  label: 'Devices',    panel: <DevicesTab vm={vm} hostname={hostname} isOrchestrator={isOrchestrator} /> },
+          ] : []),
         ]}
       />
     </div>

@@ -6,6 +6,7 @@
  * 
  * - catalog: Catalog management and versioning
  * - machines: Virtual machine lifecycle operations
+ * - devices: VM device management via the v2 devices API
  * - users: User management and authentication
  * - roles: Role management
  * - claims: Claim management  
@@ -36,6 +37,7 @@ import { catalogManagerService } from './catalogManagerService';
 import { catalogService } from './catalogService';
 import { claimsService } from './claimsService';
 import { configService } from './configService';
+import { devicesService } from './devicesService';
 import { machinesService } from './machinesService';
 import { orchestratorService } from './orchestratorService';
 import { reverseProxyService } from './reverseProxyService';
@@ -69,6 +71,9 @@ export const devopsService = {
   
   /** Virtual machine lifecycle operations */
   machines: machinesService,
+
+  /** VM device management (v2 devices API) */
+  devices: devicesService,
   
   /** Orchestrator and host management operations */
   orchestrator: orchestratorService,
@@ -99,6 +104,7 @@ export {
   catalogService,
   claimsService,
   configService,
+  devicesService,
   machinesService,
   orchestratorService,
   reverseProxyService,

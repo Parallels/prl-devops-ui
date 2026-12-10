@@ -52,6 +52,17 @@ export const AnalyticsEvent = {
     VM_SNAPSHOT_REVERT_FAILED: 'DEVOPS_UI::VM::SNAPSHOT_REVERT_FAILED',
     VM_SNAPSHOTS_DELETED: 'DEVOPS_UI::VM::SNAPSHOTS_DELETED',
     VM_SNAPSHOTS_DELETE_FAILED: 'DEVOPS_UI::VM::SNAPSHOTS_DELETE_FAILED',
+    /** v2 device management on a single VM (one device per event). */
+    VM_DEVICE_ADDED: 'DEVOPS_UI::VM::DEVICE_ADDED',
+    VM_DEVICE_ADD_FAILED: 'DEVOPS_UI::VM::DEVICE_ADD_FAILED',
+    VM_DEVICE_UPDATED: 'DEVOPS_UI::VM::DEVICE_UPDATED',
+    VM_DEVICE_UPDATE_FAILED: 'DEVOPS_UI::VM::DEVICE_UPDATE_FAILED',
+    VM_DEVICE_REMOVED: 'DEVOPS_UI::VM::DEVICE_REMOVED',
+    VM_DEVICE_REMOVE_FAILED: 'DEVOPS_UI::VM::DEVICE_REMOVE_FAILED',
+    VM_DEVICE_CONNECTED: 'DEVOPS_UI::VM::DEVICE_CONNECTED',
+    VM_DEVICE_CONNECT_FAILED: 'DEVOPS_UI::VM::DEVICE_CONNECT_FAILED',
+    VM_DEVICE_DISCONNECTED: 'DEVOPS_UI::VM::DEVICE_DISCONNECTED',
+    VM_DEVICE_DISCONNECT_FAILED: 'DEVOPS_UI::VM::DEVICE_DISCONNECT_FAILED',
 
     // ── CATALOG ─────────────────────────────────────────────────────────────
     /** A catalog push/pull completed (or was accepted, for async mode). */
@@ -127,6 +138,8 @@ export type SyncMode = 'sync' | 'async';
 export type RouteProtocol = 'http' | 'tcp';
 export type VmRemoveMode = 'delete' | 'unregister';
 export type SnapshotDeleteScope = 'one' | 'all';
+export type VmDeviceKind = 'hdd' | 'cdrom' | 'net' | 'serial' | 'sound' | 'usb';
+export type VmDeviceImageMode = 'detach' | 'destroy' | 'destroy_force';
 export type JobOutcome = 'succeeded' | 'failed';
 
 /**
@@ -160,6 +173,16 @@ export interface AnalyticsEventProperties {
     [AnalyticsEvent.VM_SNAPSHOT_REVERT_FAILED]: { failure_reason: ApiFailureReason };
     [AnalyticsEvent.VM_SNAPSHOTS_DELETED]: { scope: SnapshotDeleteScope };
     [AnalyticsEvent.VM_SNAPSHOTS_DELETE_FAILED]: { failure_reason: ApiFailureReason };
+    [AnalyticsEvent.VM_DEVICE_ADDED]: { device_type: VmDeviceKind };
+    [AnalyticsEvent.VM_DEVICE_ADD_FAILED]: { device_type: VmDeviceKind };
+    [AnalyticsEvent.VM_DEVICE_UPDATED]: { device_type: VmDeviceKind };
+    [AnalyticsEvent.VM_DEVICE_UPDATE_FAILED]: { device_type: VmDeviceKind };
+    [AnalyticsEvent.VM_DEVICE_REMOVED]: { device_type: VmDeviceKind; image_mode: VmDeviceImageMode };
+    [AnalyticsEvent.VM_DEVICE_REMOVE_FAILED]: { device_type: VmDeviceKind; image_mode: VmDeviceImageMode };
+    [AnalyticsEvent.VM_DEVICE_CONNECTED]: { device_type: VmDeviceKind };
+    [AnalyticsEvent.VM_DEVICE_CONNECT_FAILED]: { device_type: VmDeviceKind };
+    [AnalyticsEvent.VM_DEVICE_DISCONNECTED]: { device_type: VmDeviceKind };
+    [AnalyticsEvent.VM_DEVICE_DISCONNECT_FAILED]: { device_type: VmDeviceKind };
 
     [AnalyticsEvent.CATALOG_PUSHED]: { mode: SyncMode };
     [AnalyticsEvent.CATALOG_PUSH_FAILED]: { failure_reason: ApiFailureReason };

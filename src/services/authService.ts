@@ -4,11 +4,13 @@ import { AnalyticsEvent } from './analytics/events';
 import { classifyApiFailure, trackEvent } from './analytics/trackEvent';
 
 /**
-  * Login request matching API specification
+  * Login request matching API specification.
+  * The token endpoint authenticates with exactly one factor:
+  * email+password, or api_key (which takes precedence and ignores the password).
   */
 interface LoginRequest {
-  email: string;
-  password: string;
+  email?: string;
+  password?: string;
   api_key?: string;
 }
 
@@ -100,11 +102,14 @@ export class AuthService {
     // session still targets the real server instead of a hardcoded dev address.
     const url = this.resolveBaseUrl(hostname);
     const username = import.meta.env.VITE_DEVOPS_USERNAME || 'root';
-    const password = import.meta.env.VITE_DEVOPS_PASSWORD || 'VeryStr0ngPassw0rd';
-    const api_key = import.meta.env.VITE_DEVOPS_API_KEY || 'VeryStr0ngPassw0rd';
+    const password = import.meta.env.VITE_DEVOPS_PASSWORD || '';
+    const api_key = import.meta.env.VITE_DEVOPS_API_KEY || '';
     const email = import.meta.env.VITE_DEVOPS_EMAIL || 'root';
 
-    if (!username || !password) {
+    // Exactly one usable factor is required. The backend ignores the password
+    // whenever api_key is non-empty, so defaulting both secrets to the same
+    // value would make every fallback login silently authenticate as an API key.
+    if (!api_key && (!username || !password)) {
       throw new Error(`Credentials not configured for hostname: ${hostname}. Please configure environment variables.`);
     }
 
@@ -179,11 +184,12 @@ export class AuthService {
     const loginUrl = this.buildLoginUrl(credentials.url);
     const startedAt = Date.now();
 
-  const loginCredentials: LoginRequest = {
-    email: credentials.email,
-    password: credentials.password,
-    api_key: credentials.api_key,
-  };
+    // Send exactly one authentication factor. A non-empty api_key on the server
+    // takes precedence and the password is never checked, so sending both
+    // either shadows the password or leaks it alongside an unused secret.
+    const loginCredentials: LoginRequest = credentials.api_key
+      ? { api_key: credentials.api_key }
+      : { email: credentials.email, password: credentials.password };
 
     try {
       const response = await fetch(loginUrl, {
@@ -496,9 +502,10 @@ export class AuthService {
    * This is used by API services to determine which server to connect to
    */
   async getHostUrl(hostname: string): Promise<string> {
-    hostname = this.normalizeHostname(hostname);
-    const credentials = await this.fetchCredentialsForHost(hostname);
-    return credentials.url;
+    // URL resolution only — no secrets needed, so this must not go through
+    // fetchCredentialsForHost, which requires a login factor and would cache
+    // fallback credentials for hosts that were never registered this session.
+    return this.resolveBaseUrl(this.normalizeHostname(hostname));
   }
 
   /**

@@ -75,3 +75,101 @@ describe('AuthService base URL resolution', () => {
     await expect(service.getHostUrl('never-seen-host.example')).rejects.toThrow(/Refusing to fall back to a local address/);
   });
 });
+
+describe('AuthService login request', () => {
+  const LOGIN_PATH = '/api/v1/auth/token';
+
+  /** Stub fetch with a successful token response and return the mock for body assertions. */
+  const mockLoginFetch = () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ token: 't', email: 'root', expires_at: String(Date.now() + 3_600_000) }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  };
+
+  const loginBodyOf = (fetchMock: ReturnType<typeof mockLoginFetch>) =>
+    JSON.parse(fetchMock.mock.calls[0][1].body as string);
+
+  beforeEach(() => {
+    localStorage.clear();
+    delete window.__ENV__;
+    // Dev mode: with no registered URL, requests stay same-origin and the
+    // login lands on the relative token path — enough to assert on the body.
+    vi.stubEnv('DEV', true);
+    for (const key of ['VITE_DEVOPS_API_URL', 'VITE_DEVOPS_USERNAME', 'VITE_DEVOPS_PASSWORD', 'VITE_DEVOPS_API_KEY', 'VITE_DEVOPS_EMAIL']) {
+      vi.stubEnv(key, '');
+    }
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+    delete window.__ENV__;
+  });
+
+  it('sends only email+password for a credentials host, never an api_key', async () => {
+    const fetchMock = mockLoginFetch();
+    const service = new AuthService();
+
+    service.setCredentials(HOST, { url: RUNTIME_URL, username: 'root', password: 'sup3r-s3cret', email: 'root', api_key: '' });
+    await service.getAccessToken(HOST);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe(`${RUNTIME_URL}${LOGIN_PATH}`);
+    expect(loginBodyOf(fetchMock)).toEqual({ email: 'root', password: 'sup3r-s3cret' });
+  });
+
+  it('sends only the api_key for an api-key host, never the password', async () => {
+    const fetchMock = mockLoginFetch();
+    const service = new AuthService();
+
+    service.setCredentials(HOST, { url: RUNTIME_URL, username: '', password: '', email: '', api_key: 'key-123' });
+    await service.getAccessToken(HOST);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(loginBodyOf(fetchMock)).toEqual({ api_key: 'key-123' });
+  });
+
+  it('still sends only the api_key when both factors are present in the cache', async () => {
+    // Guards against a stale cache holding a leftover password: the backend
+    // ignores passwords beside a non-empty api_key, so the key must be sent alone.
+    const fetchMock = mockLoginFetch();
+    const service = new AuthService();
+
+    service.setCredentials(HOST, { url: RUNTIME_URL, username: 'root', password: 'leftover', email: 'root', api_key: 'key-123' });
+    await service.getAccessToken(HOST);
+
+    expect(loginBodyOf(fetchMock)).toEqual({ api_key: 'key-123' });
+  });
+
+  it('falls back to env-provided api_key alone for an unregistered host', async () => {
+    vi.stubEnv('VITE_DEVOPS_API_KEY', 'env-key');
+    const fetchMock = mockLoginFetch();
+    const service = new AuthService();
+
+    await service.getAccessToken(HOST);
+
+    expect(loginBodyOf(fetchMock)).toEqual({ api_key: 'env-key' });
+  });
+
+  it('falls back to env-provided password with the default email for an unregistered host', async () => {
+    vi.stubEnv('VITE_DEVOPS_PASSWORD', 'env-pw');
+    const fetchMock = mockLoginFetch();
+    const service = new AuthService();
+
+    await service.getAccessToken(HOST);
+
+    expect(loginBodyOf(fetchMock)).toEqual({ email: 'root', password: 'env-pw' });
+  });
+
+  it('refuses to log in with fabricated secrets when no factor is configured', async () => {
+    const fetchMock = mockLoginFetch();
+    const service = new AuthService();
+
+    await expect(service.getAccessToken(HOST)).rejects.toThrow(/Credentials not configured/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

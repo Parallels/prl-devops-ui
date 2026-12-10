@@ -58,3 +58,4 @@ notarize/
 .local/
 .claude/
 coverage/
+.ai-agents/

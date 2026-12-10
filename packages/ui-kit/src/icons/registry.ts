@@ -39,6 +39,9 @@ import { Idea } from "./components/Idea";
 import { Image } from "./components/Image";
 import { Info } from "./components/Info";
 import { Key } from "./components/Key";
+import { Link } from "./components/Link";
+import { Link1 } from "./components/Link1";
+import { LinkBroken } from "./components/LinkBroken";
 import { LXCOld } from "./components/LXCOld";
 import { LXC } from "./components/LXC";
 import { Log } from "./components/Log";
@@ -66,10 +69,13 @@ import { Star } from "./components/Star";
 import { Stop } from "./components/Stop";
 import { Sun } from "./components/Sun";
 import { Suspend } from "./components/Suspend";
+import { SwitchOn } from "./components/SwitchOn";
+import { SwitchOff } from "./components/SwitchOff";
 import { ThemeAuto } from "./components/ThemeAuto";
 import { ThemeDark } from "./components/ThemeDark";
 import { ThemeLight } from "./components/ThemeLight";
 import { Trash } from "./components/Trash";
+import { Unlink } from "./components/Unlink";
 import { UX } from "./components/UX";
 import { User } from "./components/User";
 import { Users } from "./components/Users";
@@ -181,6 +187,9 @@ export type IconName =
   | "Image"
   | "Info"
   | "Key"
+  | "Link"
+  | "Link1"
+  | "LinkBroken"
   | "LXC-Old"
   | "LXC"
   | "Log"
@@ -208,10 +217,13 @@ export type IconName =
   | "Stop"
   | "Sun"
   | "Suspend"
+  | "SwitchOn"
+  | "SwitchOff"
   | "ThemeAuto"
   | "ThemeDark"
   | "ThemeLight"
   | "Trash"
+  | "Unlink"
   | "UX"
   | "User"
   | "Users"
@@ -326,6 +338,9 @@ export const iconRegistry: Record<
   Image: Image,
   Info: Info,
   Key: Key,
+  Link: Link,
+  Link1: Link1,
+  LinkBroken: LinkBroken,
   "LXC-Old": LXCOld,
   LXC: LXC,
   Log: Log,
@@ -353,10 +368,13 @@ export const iconRegistry: Record<
   Stop: Stop,
   Sun: Sun,
   Suspend: Suspend,
+  SwitchOn: SwitchOn,
+  SwitchOff: SwitchOff,
   ThemeAuto: ThemeAuto,
   ThemeDark: ThemeDark,
   ThemeLight: ThemeLight,
   Trash: Trash,
+  Unlink: Unlink,
   UX: UX,
   User: User,
   Users: Users,
