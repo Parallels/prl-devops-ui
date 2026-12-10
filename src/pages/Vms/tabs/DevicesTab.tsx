@@ -5,7 +5,7 @@ import { devopsService } from '@/services/devops';
 import { useSession } from '@/contexts/SessionContext';
 import { useSystemSettings } from '@/contexts/SystemSettingsContext';
 import type { VirtualMachine } from '@/interfaces/VirtualMachine';
-import type { VmDevice, VmDeviceList } from '@/interfaces/VmDevice';
+import type { VmDevice, VmDeviceAddRequest, VmDeviceList } from '@/interfaces/VmDevice';
 import {
   canToggleConnectivity,
   describeDeviceError,
@@ -15,6 +15,7 @@ import {
   type DeviceAction,
   type MutationUiResult,
 } from '../devices/devicesLogic';
+import { AddDeviceForm } from '../devices/AddDeviceForm';
 
 // ── Claims ────────────────────────────────────────────────────────────────────
 // Host routes gate reads with LIST_VM; the orchestrator mirrors them with the
@@ -100,6 +101,8 @@ export function DevicesTab({ vm, hostname, isOrchestrator = false }: DevicesTabP
   const [unsupported, setUnsupported] = useState(false);
   const [actionLoading, setActionLoading] = useState<Record<string, DeviceAction>>({});
   const [result, setResult] = useState<MutationUiResult | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [addingBusy, setAddingBusy] = useState(false);
 
   const fetchDevices = useCallback(async () => {
     if (!vm.ID || !canRead) return;
@@ -154,6 +157,24 @@ export function DevicesTab({ vm, hostname, isOrchestrator = false }: DevicesTabP
   }, [hostname, vm.ID, isOrchestrator, fetchDevices]);
 
   const anyBusy = Object.keys(actionLoading).length > 0;
+
+  const handleAdd = useCallback(async (request: VmDeviceAddRequest): Promise<boolean> => {
+    if (!vm.ID) return false;
+    setAddingBusy(true);
+    setError(null);
+    setResult(null);
+    try {
+      const response = await devopsService.devices.addDevice(hostname, vm.ID, request, isOrchestrator);
+      setResult(describeMutationResult('add', '', response));
+      await fetchDevices();
+      return true;
+    } catch (e) {
+      setError(describeDeviceError(e));
+      return false;
+    } finally {
+      setAddingBusy(false);
+    }
+  }, [hostname, vm.ID, isOrchestrator, fetchDevices]);
 
   const columns = useMemo<Column<VmDevice>[]>(() => {
     if (!canUpdate) return baseColumns;
@@ -258,16 +279,30 @@ export function DevicesTab({ vm, hostname, isOrchestrator = false }: DevicesTabP
             </p>
           )}
         </div>
-        <IconButton
-          variant="ghost"
-          color={themeColor}
-          size="sm"
-          icon="Refresh"
-          loading={loading}
-          disabled={!canRead || loading}
-          onClick={() => void fetchDevices()}
-          tooltip="Reload devices"
-        />
+        <div className="flex items-center gap-1.5">
+          {canUpdate && (
+            <Button
+              size="sm"
+              variant="outline"
+              color={themeColor}
+              leadingIcon="Add"
+              disabled={loading || anyBusy || addingBusy}
+              onClick={() => setAdding(true)}
+            >
+              Add device
+            </Button>
+          )}
+          <IconButton
+            variant="ghost"
+            color={themeColor}
+            size="sm"
+            icon="Refresh"
+            loading={loading}
+            disabled={!canRead || loading}
+            onClick={() => void fetchDevices()}
+            tooltip="Reload devices"
+          />
+        </div>
       </div>
 
       <Table<VmDevice>
@@ -292,6 +327,16 @@ export function DevicesTab({ vm, hostname, isOrchestrator = false }: DevicesTabP
           />
         }
       />
+
+      {adding && (
+        <AddDeviceForm
+          existingTypes={devices.map((d) => d.type)}
+          themeColor={themeColor}
+          submitting={addingBusy}
+          onSubmit={handleAdd}
+          onClose={() => setAdding(false)}
+        />
+      )}
     </div>
   );
 }

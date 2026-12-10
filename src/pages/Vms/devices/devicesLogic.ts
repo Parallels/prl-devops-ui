@@ -10,9 +10,13 @@ import type {
   VmDevice,
   VmDeviceAddRequest,
   VmDeviceApiErrorResponse,
+  VmDeviceCdromAdd,
   VmDeviceErrorSlug,
+  VmDeviceHddAdd,
   VmDeviceMutationResponse,
+  VmDeviceNetAdd,
   VmDevicePatchRequest,
+  VmDeviceSerialAdd,
   VmDeviceType,
 } from '@/interfaces/VmDevice';
 
@@ -295,9 +299,109 @@ export function validateAddRequest(request: VmDeviceAddRequest): ValidationError
   return errors;
 }
 
+// ── add-device form ─────────────────────────────────────────────────────────
+
+/** Raw form values for the add-device form (all inputs are strings). */
+export interface AddDeviceFormState {
+  type: VmDeviceType;
+  /** hdd, as MB */
+  size_mb: string;
+  /** hdd / cdrom — absolute path on the Parallels host */
+  image: string;
+  disk_type: string;
+  /** hdd / cdrom bus */
+  iface: string;
+  net_type: string;
+  mac: string;
+  adapter_type: string;
+  /** net bridge name */
+  net_iface: string;
+  socket: string;
+  socket_mode: string;
+  serial_output: string;
+  sound_output: string;
+  sound_input: string;
+}
+
+export function emptyAddDeviceFormState(): AddDeviceFormState {
+  return {
+    type: 'hdd',
+    size_mb: '',
+    image: '',
+    disk_type: '',
+    iface: '',
+    net_type: '',
+    mac: '',
+    adapter_type: '',
+    net_iface: '',
+    socket: '',
+    socket_mode: '',
+    serial_output: '',
+    sound_output: '',
+    sound_input: '',
+  };
+}
+
+function trimmed(value: string): string | undefined {
+  const v = value.trim();
+  return v === '' ? undefined : v;
+}
+
+/**
+ * Assemble the POST body from raw form values: only the sub-object matching
+ * `type` is set, empty fields are dropped. The result is still run through
+ * `validateAddRequest` — this function does not second-guess the user.
+ */
+export function buildAddRequest(form: AddDeviceFormState): VmDeviceAddRequest {
+  const type = form.type;
+  const request: VmDeviceAddRequest = { type };
+
+  if (type === 'hdd') {
+    const size = Number(form.size_mb);
+    const sizeMb = form.size_mb.trim() !== '' && Number.isFinite(size) && size > 0 ? size : undefined;
+    const image = trimmed(form.image);
+    request.hdd = {
+      size_mb: sizeMb,
+      image,
+      disk_type: (trimmed(form.disk_type) as VmDeviceHddAdd['disk_type']) || undefined,
+      iface: (trimmed(form.iface) as VmDeviceHddAdd['iface']) || undefined,
+    };
+  } else if (type === 'cdrom') {
+    request.cdrom = {
+      image: trimmed(form.image) ?? '',
+      iface: (trimmed(form.iface) as VmDeviceCdromAdd['iface']) || undefined,
+    };
+  } else if (type === 'net') {
+    request.net = {
+      net_type: (trimmed(form.net_type) as VmDeviceNetAdd['net_type']) ?? '',
+      mac: trimmed(form.mac),
+      adapter_type: (trimmed(form.adapter_type) as VmDeviceNetAdd['adapter_type']) || undefined,
+      iface: trimmed(form.net_iface),
+    };
+  } else if (type === 'serial') {
+    request.serial = {
+      socket: trimmed(form.socket),
+      socket_mode: (trimmed(form.socket_mode) as VmDeviceSerialAdd['socket_mode']) || undefined,
+      output: trimmed(form.serial_output),
+    };
+  } else if (type === 'sound') {
+    request.sound = {
+      output: trimmed(form.sound_output),
+      input: trimmed(form.sound_input),
+    };
+  }
+  // usb: singleton, no body object.
+
+  return request;
+}
+
+/** sound and usb are singletons: adding them when one exists is a no-op. */
+export function isDeviceTypeAddable(type: VmDeviceType, existingTypes: string[]): boolean {
+  return isSingletonDeviceType(type) ? !existingTypes.includes(type) : true;
+}
+
 /** Mirrors `VmDevicePatchRequest.Validate()`: at least one populated field. */
-export function validatePatchRequest(request: VmDevicePatchRequest): ValidationErrors {
-  const errors: ValidationErrors = {};
+export function validatePatchRequest(request: VmDevicePatchRequest): ValidationErrors {  const errors: ValidationErrors = {};
   let fields = 0;
 
   if (request.enabled !== undefined) fields += 1;

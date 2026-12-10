@@ -6,11 +6,14 @@ import type {
   VmDevicePatchRequest,
 } from '@/interfaces/VmDevice';
 import {
+  buildAddRequest,
   canToggleConnectivity,
   describeDeviceError,
   describeMutationResult,
   deviceSummary,
   deviceTypeFromName,
+  emptyAddDeviceFormState,
+  isDeviceTypeAddable,
   isSingletonDeviceType,
   isUnsupportedDevicesApi,
   mapDeviceError,
@@ -263,6 +266,58 @@ describe('describeMutationResult', () => {
       device: deviceWith({ name: 'hdd1', type: 'hdd' }),
     });
     expect(ui.text).toBe('Device hdd1 added');
+  });
+});
+
+describe('buildAddRequest', () => {
+  it('assembles a hdd size request and drops empty fields', () => {
+    const req = buildAddRequest({ ...emptyAddDeviceFormState(), type: 'hdd', size_mb: '40960', disk_type: 'expand' });
+    expect(req).toEqual({ type: 'hdd', hdd: { size_mb: 40960, disk_type: 'expand' } });
+    expect(validateAddRequest(req)).toEqual({});
+  });
+
+  it('drops a non-numeric size so the validator reports the missing size', () => {
+    const req = buildAddRequest({ ...emptyAddDeviceFormState(), type: 'hdd', size_mb: 'abc' });
+    expect(req.hdd).toEqual({});
+    expect(validateAddRequest(req)['hdd.size_mb']).toBeDefined();
+  });
+
+  it('assembles cdrom, net, serial and sound sub-objects, trimming inputs', () => {
+    expect(
+      buildAddRequest({ ...emptyAddDeviceFormState(), type: 'cdrom', image: ' /x/ubuntu.iso ', iface: 'scsi' }),
+    ).toEqual({ type: 'cdrom', cdrom: { image: '/x/ubuntu.iso', iface: 'scsi' } });
+
+    expect(
+      buildAddRequest({ ...emptyAddDeviceFormState(), type: 'net', net_type: 'shared', mac: ' 00:1C:42:00:00:01 ' }),
+    ).toEqual({ type: 'net', net: { net_type: 'shared', mac: '00:1C:42:00:00:01' } });
+
+    expect(
+      buildAddRequest({ ...emptyAddDeviceFormState(), type: 'serial', socket: '/tmp/com1.sock', socket_mode: 'server' }),
+    ).toEqual({ type: 'serial', serial: { socket: '/tmp/com1.sock', socket_mode: 'server' } });
+
+    expect(
+      buildAddRequest({ ...emptyAddDeviceFormState(), type: 'sound', sound_output: 'coreaudio' }),
+    ).toEqual({ type: 'sound', sound: { output: 'coreaudio' } });
+  });
+
+  it('sends usb with no body object', () => {
+    const req = buildAddRequest({ ...emptyAddDeviceFormState(), type: 'usb' });
+    expect(Object.keys(req)).toEqual(['type']);
+    expect(validateAddRequest(req)).toEqual({});
+  });
+});
+
+describe('isDeviceTypeAddable', () => {
+  it('hides sound and usb only when one already exists', () => {
+    expect(isDeviceTypeAddable('sound', ['sound'])).toBe(false);
+    expect(isDeviceTypeAddable('usb', ['usb'])).toBe(false);
+    expect(isDeviceTypeAddable('sound', ['hdd'])).toBe(true);
+    expect(isDeviceTypeAddable('usb', [])).toBe(true);
+  });
+
+  it('never blocks repeatable types', () => {
+    expect(isDeviceTypeAddable('hdd', ['hdd', 'hdd'])).toBe(true);
+    expect(isDeviceTypeAddable('net', ['net'])).toBe(true);
   });
 });
 
