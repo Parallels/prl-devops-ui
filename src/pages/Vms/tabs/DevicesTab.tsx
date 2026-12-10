@@ -290,16 +290,6 @@ export function DevicesTab({ vm, hostname, isOrchestrator = false }: DevicesTabP
                   onClick={() => { setEditing(row); setError(null); setResult(null); }}
                 />
               )}
-              <IconButton
-                variant="ghost"
-                color={row.enabled ? 'rose' : 'green'}
-                size="sm"
-                icon={row.enabled ? 'SwitchOff' : 'SwitchOn'}
-                tooltip={`${row.enabled ? 'Disable' : 'Enable'} ${row.name}`}
-                disabled={anyBusy}
-                loading={busyAction === 'enable' || busyAction === 'disable'}
-                onClick={() => void runAction(row, row.enabled ? 'disable' : 'enable')}
-              />
               {connectAction && (
                 <IconButton
                   variant="ghost"
@@ -312,6 +302,16 @@ export function DevicesTab({ vm, hostname, isOrchestrator = false }: DevicesTabP
                   onClick={() => void runAction(row, connectAction)}
                 />
               )}
+              <IconButton
+                variant="ghost"
+                color={row.enabled ? 'rose' : 'green'}
+                size="sm"
+                icon={row.enabled ? 'SwitchOff' : 'SwitchOn'}
+                tooltip={`${row.enabled ? 'Disable' : 'Enable'} ${row.name}`}
+                disabled={anyBusy}
+                loading={busyAction === 'enable' || busyAction === 'disable'}
+                onClick={() => void runAction(row, row.enabled ? 'disable' : 'enable')}
+              />
               <IconButton
                 variant="ghost"
                 color="rose"
