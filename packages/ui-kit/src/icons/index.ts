@@ -69,6 +69,7 @@ export * from "./components/Stop";
 export * from "./components/Sun";
 export * from "./components/Suspend";
 export * from "./components/SwitchOn";
+export * from "./components/SwitchOff";
 export * from "./components/ThemeAuto";
 export * from "./components/ThemeDark";
 export * from "./components/ThemeLight";
