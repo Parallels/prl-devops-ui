@@ -8,6 +8,7 @@ import type {
 import {
   canToggleConnectivity,
   describeDeviceError,
+  describeMutationResult,
   deviceSummary,
   deviceTypeFromName,
   isSingletonDeviceType,
@@ -217,8 +218,55 @@ describe('mapDeviceError / describeDeviceError', () => {
   });
 });
 
-describe('isUnsupportedDevicesApi (v2 capability detection)', () => {
-  it('a bare 404 from a service without the v2 routes is "unsupported"', () => {
+describe('describeMutationResult', () => {
+  const base = { operation: 'set', vm_id: 'vm-1', vm_state: 'stopped', requires_restart: false };
+
+  it('reports enable/disable as success', () => {
+    const ui = describeMutationResult('enable', 'net0', { ...base, operation: 'set' });
+    expect(ui).toEqual({ tone: 'success', text: 'net0 enabled', warnings: [] });
+  });
+
+  it('switches to warning tone and appends the restart note when prlctl asked for one', () => {
+    const ui = describeMutationResult('connect', 'cdrom0', {
+      ...base,
+      operation: 'connect',
+      requires_restart: true,
+      warnings: ['The changes will take effect after you restart the virtual machine.'],
+    });
+    expect(ui.tone).toBe('warning');
+    expect(ui.text).toBe('cdrom0 connected Changes take effect after the virtual machine restarts.');
+    expect(ui.warnings).toHaveLength(1);
+  });
+
+  it('tells the caller the image path was kept on a hdd detach', () => {
+    const ui = describeMutationResult('remove', 'hdd1', {
+      ...base,
+      operation: 'remove',
+      removed: { name: 'hdd1', type: 'hdd', image: '/a/harddisk4.hdd', image_deleted: false },
+    });
+    expect(ui.text).toBe('Device hdd1 detached — image kept at /a/harddisk4.hdd');
+  });
+
+  it('says removed (not detached) when the image was destroyed', () => {
+    const ui = describeMutationResult('remove', 'hdd1', {
+      ...base,
+      operation: 'remove',
+      removed: { name: 'hdd1', type: 'hdd', image: '/a/harddisk4.hdd', image_deleted: true },
+    });
+    expect(ui.text).toBe('Device hdd1 removed');
+  });
+
+  it('reports the prlctl-assigned name on add', () => {
+    const ui = describeMutationResult('add', 'hdd1', {
+      ...base,
+      operation: 'add',
+      device: deviceWith({ name: 'hdd1', type: 'hdd' }),
+    });
+    expect(ui.text).toBe('Device hdd1 added');
+  });
+});
+
+describe('isUnsupportedDevicesApi (v2 capability detection)', () => {  it('a bare 404 from a service without the v2 routes is "unsupported"', () => {
     expect(isUnsupportedDevicesApi(apiErrorWith(404, { message: 'not found' }))).toBe(true);
     expect(isUnsupportedDevicesApi({ message: 'not found', statusCode: 404 })).toBe(true);
   });

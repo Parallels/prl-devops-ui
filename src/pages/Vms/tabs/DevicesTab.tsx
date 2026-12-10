@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { EmptyState, IconButton, Pill, Table } from '@prl/ui-kit';
+import { Button, EmptyState, IconButton, Pill, Table } from '@prl/ui-kit';
 import type { Column } from '@prl/ui-kit';
 import { devopsService } from '@/services/devops';
 import { useSession } from '@/contexts/SessionContext';
@@ -7,9 +7,13 @@ import { useSystemSettings } from '@/contexts/SystemSettingsContext';
 import type { VirtualMachine } from '@/interfaces/VirtualMachine';
 import type { VmDevice, VmDeviceList } from '@/interfaces/VmDevice';
 import {
+  canToggleConnectivity,
   describeDeviceError,
+  describeMutationResult,
   deviceSummary,
   isUnsupportedDevicesApi,
+  type DeviceAction,
+  type MutationUiResult,
 } from '../devices/devicesLogic';
 
 // ── Claims ────────────────────────────────────────────────────────────────────
@@ -25,7 +29,7 @@ export const DEVICE_CLAIMS = {
 
 // ── Columns ───────────────────────────────────────────────────────────────────
 
-const deviceColumns: Column<VmDevice>[] = [
+const baseColumns: Column<VmDevice>[] = [
   {
     id: 'name',
     header: 'Device',
@@ -88,11 +92,14 @@ export function DevicesTab({ vm, hostname, isOrchestrator = false }: DevicesTabP
   const { hasAnyClaim } = useSession();
   const { themeColor } = useSystemSettings();
   const canRead = hasAnyClaim([...DEVICE_CLAIMS.read]);
+  const canUpdate = hasAnyClaim([...DEVICE_CLAIMS.update]);
 
   const [deviceList, setDeviceList] = useState<VmDeviceList | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [unsupported, setUnsupported] = useState(false);
+  const [actionLoading, setActionLoading] = useState<Record<string, DeviceAction>>({});
+  const [result, setResult] = useState<MutationUiResult | null>(null);
 
   const fetchDevices = useCallback(async () => {
     if (!vm.ID || !canRead) return;
@@ -121,6 +128,76 @@ export function DevicesTab({ vm, hostname, isOrchestrator = false }: DevicesTabP
   const bootOrder = deviceList?.boot_order || (vm['Boot order'] as string | undefined);
   const vmState = deviceList?.vm_state || vm.State;
 
+  const runAction = useCallback(async (device: VmDevice, action: 'enable' | 'disable' | 'connect' | 'disconnect') => {
+    if (!vm.ID) return;
+    setActionLoading((prev) => ({ ...prev, [device.name]: action }));
+    setError(null);
+    setResult(null);
+    try {
+      let response;
+      if (action === 'enable' || action === 'disable') {
+        response = await devopsService.devices.patchDevice(
+          hostname, vm.ID, device.name, { enabled: action === 'enable' }, isOrchestrator,
+        );
+      } else {
+        response = action === 'connect'
+          ? await devopsService.devices.connectDevice(hostname, vm.ID, device.name, isOrchestrator)
+          : await devopsService.devices.disconnectDevice(hostname, vm.ID, device.name, isOrchestrator);
+      }
+      setResult(describeMutationResult(action, device.name, response));
+      await fetchDevices();
+    } catch (e) {
+      setError(describeDeviceError(e));
+    } finally {
+      setActionLoading((prev) => { const next = { ...prev }; delete next[device.name]; return next; });
+    }
+  }, [hostname, vm.ID, isOrchestrator, fetchDevices]);
+
+  const anyBusy = Object.keys(actionLoading).length > 0;
+
+  const columns = useMemo<Column<VmDevice>[]>(() => {
+    if (!canUpdate) return baseColumns;
+    return [
+      ...baseColumns,
+      {
+        id: 'actions',
+        header: '',
+        align: 'right',
+        width: 190,
+        render: (row) => {
+          const busyAction = actionLoading[row.name];
+          const isConnectRow = row.state === 'connected';
+          return (
+            <span className="inline-flex items-center justify-end gap-1">
+              {canToggleConnectivity(row) && (
+                <Button
+                  size="xs"
+                  variant="outline"
+                  color="slate"
+                  disabled={anyBusy}
+                  loading={busyAction === 'connect' || busyAction === 'disconnect'}
+                  onClick={() => void runAction(row, isConnectRow ? 'disconnect' : 'connect')}
+                >
+                  {isConnectRow ? 'Disconnect' : 'Connect'}
+                </Button>
+              )}
+              <Button
+                size="xs"
+                variant="outline"
+                color="slate"
+                disabled={anyBusy}
+                loading={busyAction === 'enable' || busyAction === 'disable'}
+                onClick={() => void runAction(row, row.enabled ? 'disable' : 'enable')}
+              >
+                {row.enabled ? 'Disable' : 'Enable'}
+              </Button>
+            </span>
+          );
+        },
+      },
+    ];
+  }, [canUpdate, actionLoading, anyBusy, runAction]);
+
   if (unsupported) {
     return (
       <EmptyState
@@ -141,6 +218,32 @@ export function DevicesTab({ vm, hostname, isOrchestrator = false }: DevicesTabP
         <p className="rounded-md bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-400">
           {error}
         </p>
+      )}
+
+      {/* Mutation result banner (restart notices surface here, per prlctl) */}
+      {result && (
+        <div className={
+          result.tone === 'warning'
+            ? 'rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300'
+            : 'rounded-md bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300'
+        }>
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="font-medium">{result.text}</p>
+              {result.warnings.map((warning, i) => (
+                <p key={i}>{warning}</p>
+              ))}
+            </div>
+            <IconButton
+              variant="ghost"
+              color={themeColor}
+              size="sm"
+              icon="Close"
+              onClick={() => setResult(null)}
+              tooltip="Dismiss"
+            />
+          </div>
+        </div>
       )}
 
       {/* Context row: VM state, boot order and refresh */}
@@ -168,7 +271,7 @@ export function DevicesTab({ vm, hostname, isOrchestrator = false }: DevicesTabP
       </div>
 
       <Table<VmDevice>
-        columns={deviceColumns}
+        columns={columns}
         data={devices}
         color={themeColor}
         rowKey={(row) => row.name}

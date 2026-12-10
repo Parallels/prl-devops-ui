@@ -11,6 +11,7 @@ import type {
   VmDeviceAddRequest,
   VmDeviceApiErrorResponse,
   VmDeviceErrorSlug,
+  VmDeviceMutationResponse,
   VmDevicePatchRequest,
   VmDeviceType,
 } from '@/interfaces/VmDevice';
@@ -405,8 +406,7 @@ export function isUnsupportedDevicesApi(error: unknown): boolean {
 }
 
 /** Human copy per slug; falls back to the backend message. */
-export function describeDeviceError(error: unknown): string {
-  const ui = mapDeviceError(error);
+export function describeDeviceError(error: unknown): string {  const ui = mapDeviceError(error);
   switch (ui.slug) {
     case 'snapshot_in_use':
       return ui.detail
@@ -428,4 +428,48 @@ export function describeDeviceError(error: unknown): string {
     default:
       return ui.detail ? `${ui.message} (${ui.detail})` : ui.message;
   }
+}
+
+// ── mutation results ────────────────────────────────────────────────────────
+
+export type DeviceAction = 'enable' | 'disable' | 'connect' | 'disconnect' | 'add' | 'remove';
+
+export interface MutationUiResult {
+  tone: 'success' | 'warning';
+  text: string;
+  /** prlctl's own notices, including the restart notice (F10). */
+  warnings: string[];
+}
+
+/**
+ * Flatten a mutation response for the tab banner. `requires_restart` only
+ * ever comes from prlctl's own notice; never inferred from silence.
+ */
+export function describeMutationResult(
+  action: DeviceAction,
+  deviceName: string,
+  response: VmDeviceMutationResponse,
+): MutationUiResult {
+  const labels: Record<DeviceAction, string> = {
+    enable: `${deviceName} enabled`,
+    disable: `${deviceName} disabled`,
+    connect: `${deviceName} connected`,
+    disconnect: `${deviceName} disconnected`,
+    add: response.device?.name
+      ? `Device ${response.device.name} added`
+      : 'Device added',
+    remove: response.removed
+      ? response.removed.image && !response.removed.image_deleted
+        ? `Device ${deviceName} detached — image kept at ${response.removed.image}`
+        : `Device ${deviceName} removed`
+      : `Device ${deviceName} removed`,
+  };
+  const restartNote = response.requires_restart
+    ? ' Changes take effect after the virtual machine restarts.'
+    : '';
+  return {
+    tone: response.requires_restart ? 'warning' : 'success',
+    text: labels[action] + restartNote,
+    warnings: response.warnings ?? [],
+  };
 }
