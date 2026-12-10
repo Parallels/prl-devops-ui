@@ -70,6 +70,7 @@ export * from "./components/ThemeAuto";
 export * from "./components/ThemeDark";
 export * from "./components/ThemeLight";
 export * from "./components/Trash";
+export * from "./components/Unlink";
 export * from "./components/UX";
 export * from "./components/User";
 export * from "./components/Users";

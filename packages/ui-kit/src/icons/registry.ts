@@ -71,6 +71,7 @@ import { ThemeAuto } from "./components/ThemeAuto";
 import { ThemeDark } from "./components/ThemeDark";
 import { ThemeLight } from "./components/ThemeLight";
 import { Trash } from "./components/Trash";
+import { Unlink } from "./components/Unlink";
 import { UX } from "./components/UX";
 import { User } from "./components/User";
 import { Users } from "./components/Users";
@@ -214,6 +215,7 @@ export type IconName =
   | "ThemeDark"
   | "ThemeLight"
   | "Trash"
+  | "Unlink"
   | "UX"
   | "User"
   | "Users"
@@ -360,6 +362,7 @@ export const iconRegistry: Record<
   ThemeDark: ThemeDark,
   ThemeLight: ThemeLight,
   Trash: Trash,
+  Unlink: Unlink,
   UX: UX,
   User: User,
   Users: Users,
