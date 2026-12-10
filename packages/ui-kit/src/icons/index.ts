@@ -40,6 +40,7 @@ export * from "./components/Info";
 export * from "./components/Key";
 export * from "./components/Link";
 export * from "./components/Link1";
+export * from "./components/LinkBroken";
 export * from "./components/LXCOld";
 export * from "./components/LXC";
 export * from "./components/Log";
