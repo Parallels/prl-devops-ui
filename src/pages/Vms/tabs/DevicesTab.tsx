@@ -342,7 +342,7 @@ export function DevicesTab({ vm, hostname, isOrchestrator = false }: DevicesTabP
   }
 
   return (
-    <div className="relative flex flex-col gap-3 h-full">
+    <div className="relative flex flex-col gap-3 h-full pt-2">
       {/* Error banner */}
       {error && (
         <p className="rounded-md bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-400">
