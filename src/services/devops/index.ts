@@ -42,6 +42,7 @@ import { machinesService } from './machinesService';
 import { orchestratorService } from './orchestratorService';
 import { reverseProxyService } from './reverseProxyService';
 import { rolesService } from './rolesService';
+import { settingsService } from './settingsService';
 import { userConfigService } from './userConfigService';
 import { snapshotsService } from './snapshotsService';
 import { usersService } from './usersService';
@@ -84,6 +85,9 @@ export const devopsService = {
   /** Role management operations */
   roles: rolesService,
 
+  /** Centralized settings (catalog/orchestrator, hosts-global, per-host tiers) */
+  settings: settingsService,
+
   /** User config persistence operations */
   userConfig: userConfigService,
 
@@ -109,6 +113,7 @@ export {
   orchestratorService,
   reverseProxyService,
   rolesService,
+  settingsService,
   snapshotsService,
   userConfigService,
   usersService,

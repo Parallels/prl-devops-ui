@@ -113,6 +113,8 @@ export interface HostHardwareInfo {
   total_reserved?: HardwareResourceStats;
   enabled_modules?: string[];
   cache_config?: CacheConfig;
+  /** Stable machine identifier — addresses this node's per-replica settings layer (scope node:<machine_id>, ?node= writes). */
+  machine_id?: string;
 }
 
 /**

@@ -2,6 +2,7 @@ import { Subject } from 'rxjs';
 import { ApiError, ApiErrorResponse } from '../interfaces/api';
 import { AnalyticsEvent } from './analytics/events';
 import { classifyApiFailure, trackEvent } from './analytics/trackEvent';
+import { targetKeyFromUrl } from '../utils/hostIdentity';
 
 /**
   * Login request matching API specification.
@@ -84,17 +85,14 @@ export class AuthService {
       return this.credentialsCache.get(hostname)!;
     }
 
-    // If hostname looks like a URL, try extracting the actual hostname and look up again.
-    // This prevents mismatches when callers pass a full URL instead of a hostname.
+    // A caller may pass a full URL; match it against the canonical key under
+    // which credentials are stored (scheme+host+port+path). Canonicalize rather
+    // than extracting the bare hostname — two instances on one machine share a
+    // hostname but not a port, and must never be served each other's credentials.
     if (hostname.includes('://')) {
-      try {
-        const extracted = new URL(hostname).hostname;
-        if (extracted && this.credentialsCache.has(extracted)) {
-          console.warn(`[AuthService] "${hostname}" resolved to cached hostname "${extracted}"`);
-          return this.credentialsCache.get(extracted)!;
-        }
-      } catch {
-        // Not a valid URL, continue with normal flow
+      const canonical = targetKeyFromUrl(hostname);
+      if (canonical !== hostname && this.credentialsCache.has(canonical)) {
+        return this.credentialsCache.get(canonical)!;
       }
     }
 
@@ -509,16 +507,22 @@ export class AuthService {
   }
 
   /**
-   * Normalize a hostname parameter: if a full URL is passed, extract the hostname portion.
-   * This prevents cache misses when callers accidentally pass serverUrl instead of hostname.
+   * Canonicalize the identity key that indexes credentials, tokens and base
+   * URLs for a target.
+   *
+   * When a bare hostname is passed it is returned untouched (this is the
+   * legacy/env/locked-host form, and keeps env-configured hosts stable).
+   * When a full URL is passed it is canonicalized through targetKeyFromUrl —
+   * scheme + host + port + path, trailing slash dropped — NOT collapsed to
+   * the bare hostname. The port must survive: two instances on one machine
+   * (http://localhost:5080 vs http://localhost:5081) are different API
+   * servers with independent auth, and keying both as "localhost" made them
+   * fight over a single credentials/token/base-URL slot — so whichever was
+   * logged into last silently answered the other's requests.
    */
   private normalizeHostname(hostname: string): string {
     if (hostname.includes('://')) {
-      try {
-        return new URL(hostname).hostname;
-      } catch {
-        // Not a valid URL, return as-is
-      }
+      return targetKeyFromUrl(hostname);
     }
     return hostname;
   }

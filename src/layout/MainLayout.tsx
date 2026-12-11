@@ -11,6 +11,7 @@ import { WebSocketProvider } from '../contexts/WebSocketContext';
 import { NotificationProvider } from '../contexts/NotificationContext';
 import { EventsHubProvider, useEventsHub } from '../contexts/EventsHubContext';
 import { useSession } from '@/contexts/SessionContext';
+import { useSettingsAvailable } from '@/hooks/useSettingsAvailable';
 import { Claims, Roles } from '@/interfaces/tokenTypes';
 import { JobsProvider, useJobs } from '@/contexts/JobsContext';
 import { HostSettingsProvider } from '@/contexts/HostSettingsContext';
@@ -100,7 +101,8 @@ const MainLayoutContent: React.FC<MainLayoutProps> = ({ children }) => {
 
   const location = useLocation();
   const navigate = useNavigate();
-  const { hasClaim, hasRole, hasAnyClaim, hasAllClaims, hasModule } = useSession();
+  const { session, hasClaim, hasRole, hasAnyClaim, hasAllClaims, hasModule } = useSession();
+  const settingsAvailability = useSettingsAvailable(session?.hostname ?? '', hasClaim(Claims.LIST_SETTINGS));
   const { jobs, activeCount } = useJobs();
   const { containerMessages } = useEventsHub();
   const { addHighlight, clearHighlights } = useHighlight();
@@ -340,6 +342,19 @@ const MainLayoutContent: React.FC<MainLayoutProps> = ({ children }) => {
       },
       {
         groupName: 'management',
+        slug: 'settings',
+        label: 'Settings',
+        path: '/settings',
+        icon: 'Settings',
+        guards: [
+          { type: 'claim', claim: Claims.LIST_SETTINGS },
+          // Hidden when the target answers 404/503 on the settings routes
+          // (service build without the domain or legacy JSON-DB mode).
+          { type: 'custom', fn: () => settingsAvailability !== 'unavailable' },
+        ],
+      },
+      {
+        groupName: 'management',
         slug: 'jobs',
         label: 'Jobs',
         path: '/jobs',
@@ -357,7 +372,7 @@ const MainLayoutContent: React.FC<MainLayoutProps> = ({ children }) => {
       },
       ...developerSideMenuItems,
     ],
-    [activeCount, jobsBadgeTone, isCatalogRoute, isVmRoute, isHostRoute, developerSideMenuItems],
+    [activeCount, jobsBadgeTone, isCatalogRoute, isVmRoute, isHostRoute, developerSideMenuItems, settingsAvailability],
   );
 
   const guardEvaluator = useCallback(

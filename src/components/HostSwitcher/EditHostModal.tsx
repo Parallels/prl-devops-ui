@@ -7,6 +7,7 @@ import { useSession } from '@/contexts/SessionContext';
 import { authService } from '@/services/authService';
 import { HostAuthType, HostConfig } from '@/interfaces/Host';
 import { getPasswordKey, getApiKeyKey } from '@/utils/secretKeys';
+import { targetKeyFromUrl } from '@/utils/hostIdentity';
 import { decodeToken } from '@/utils/tokenUtils';
 import { devopsService } from '@/services/devops';
 import { useSystemSettings } from '@/contexts/SystemSettingsContext';
@@ -139,7 +140,9 @@ export const EditHostModal: React.FC<EditHostModalProps> = ({ isOpen, onClose, h
 
     try {
       const normalizedUrl = serverUrl.replace(/\/+$/, '');
-      const newHostname = new URL(normalizedUrl).hostname;
+      // Port-aware key (see hostIdentity) so changing the port in edit
+      // counts as a hostname change — old credentials/secrets are dropped.
+      const newHostname = targetKeyFromUrl(normalizedUrl);
       const oldHostname = host.hostname;
       const hostnameChanged = newHostname !== oldHostname;
 

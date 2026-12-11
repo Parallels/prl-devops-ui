@@ -10,8 +10,13 @@ class ApiService {
    * Parse API error response into uniform ApiError
    */
   parseApiError(error: unknown, statusCode?: number, fallbackMessage = 'An error occurred'): ApiError {
-    // If it's already an ApiError, return it
-    if (this.isApiError(error)) {
+    // An already-formed ApiError — but a status must always survive. The
+    // backend writes its own `code` (HTTP status as an int) next to the
+    // message in the response body, and callers such as the settings
+    // availability probe depend on `statusCode` being set. When a body was
+    // parsed as a plain object without one, the HTTP status passed in must
+    // never be lost.
+    if (this.isApiError(error) && error.statusCode !== undefined) {
       return error;
     }
 
@@ -26,14 +31,14 @@ class ApiService {
 
     // Try to parse as ApiErrorResponse
     if (typeof error === 'object' && error !== null) {
-      const errorResponse = error as ApiErrorResponse;
+      const errorResponse = error as ApiErrorResponse & { code?: number | string };
 
       // Check for nested error object
       if (errorResponse.error?.message) {
         return {
           message: errorResponse.error.message,
           code: errorResponse.error.code,
-          statusCode: statusCode || errorResponse.statusCode,
+          statusCode: statusCode ?? this.coerceStatusCode(errorResponse.error.code) ?? errorResponse.statusCode,
           details: error
         };
       }
@@ -42,7 +47,11 @@ class ApiService {
       if (errorResponse.message) {
         return {
           message: errorResponse.message,
-          statusCode: statusCode || errorResponse.statusCode,
+          code: errorResponse.code,
+          // Prefer the HTTP status that actually failed the request. The
+          // backend also writes the status as `code` in the body; either way
+          // the caller must see a number — never an undefined 404/503.
+          statusCode: statusCode ?? this.coerceStatusCode(errorResponse.code) ?? errorResponse.statusCode,
           details: error
         };
       }
@@ -54,6 +63,14 @@ class ApiService {
       statusCode,
       details: error
     };
+  }
+
+  /** Coerce a numeric error code (e.g. 404) to a status code. */
+  private coerceStatusCode(code: unknown): number | undefined {
+    const n = typeof code === 'string' ? Number(code) : code;
+    if (typeof n !== 'number' || !Number.isFinite(n)) return undefined;
+    const int = Math.trunc(n);
+    return int >= 100 && int <= 599 ? int : undefined;
   }
 
   /**
