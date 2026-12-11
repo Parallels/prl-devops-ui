@@ -6,8 +6,8 @@ export interface ApiError {
   message: string;
   /** HTTP status code if applicable */
   statusCode?: number;
-  /** Error code for programmatic handling */
-  code?: string;
+  /** Error code for programmatic handling. The backend writes the HTTP status as an int. */
+  code?: string | number;
   /** Original error details (for debugging) */
   details?: unknown;
 }
@@ -18,10 +18,12 @@ export interface ApiError {
 export interface ApiErrorResponse {
   error?: {
     message: string;
-    code?: string;
+    code?: string | number;
   };
   message?: string;
   statusCode?: number;
+  /** Backend writes the HTTP status as an int `code` (e.g. `{"message":"...","code":404}`) */
+  code?: string | number;
 }
 
 /**

@@ -12,6 +12,7 @@ import type { HostConfig } from '../../../interfaces/Host';
 import { getPasswordKey, getApiKeyKey } from '../../../utils/secretKeys';
 import { decodeToken } from '../../../utils/tokenUtils';
 import { generateId } from '../../../utils/id';
+import { findHostIndexByUrl, targetKeyFromUrl } from '../../../utils/hostIdentity';
 import { devopsService } from '../../../services/devops';
 import type { HostHardwareInfo } from '../../../interfaces/devops';
 import { OnboardingPanelBrand } from './OnboardingBrand';
@@ -116,7 +117,7 @@ export const SshDeployPanel: React.FC<SshDeployPanelProps> = ({ onBack, onConnec
 
   const autoConnect = async () => {
     const baseUrl = `http://${serverIpRef.current}:${agentPortRef.current}`;
-    const hostname = serverIpRef.current;
+    const hostname = targetKeyFromUrl(baseUrl);
     const pw = rootPasswordRef.current;
     try {
       authService.setCredentials(hostname, { url: baseUrl, username: 'root', password: pw, email: 'root', api_key: '' });
@@ -133,7 +134,7 @@ export const SshDeployPanel: React.FC<SshDeployPanelProps> = ({ onBack, onConnec
       }
 
       const existingHosts = (await config.get<HostConfig[]>('hosts')) ?? [];
-      const existingIndex = existingHosts.findIndex((h) => h.hostname === hostname);
+      const existingIndex = findHostIndexByUrl(existingHosts, baseUrl);
       const hostEntry: HostConfig = {
         id: existingIndex >= 0 ? existingHosts[existingIndex].id : generateId(),
         name: displayName.trim() || undefined,

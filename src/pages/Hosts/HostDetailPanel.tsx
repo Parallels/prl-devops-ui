@@ -9,6 +9,8 @@ import { PerformanceTab } from './tabs/PerformanceTab';
 import { CacheTab } from './tabs/CacheTab';
 import { LogsTab } from './tabs/LogsTab';
 import { RequirementCheckTab } from './tabs/RequirementCheckTab';
+import { SettingsTab } from './tabs/SettingsTab';
+import { useSettingsAvailable } from '@/hooks/useSettingsAvailable';
 import { ReverseProxy } from '@/pages/ReverseProxy/ReverseProxy';
 
 export interface HostDetailPanelProps {
@@ -23,7 +25,8 @@ function isHealthy(host: DevOpsRemoteHost): boolean {
 
 export const HostDetailPanel: React.FC<HostDetailPanelProps> = ({ host }) => {
   const { themeColor } = useSystemSettings();
-  const { hasClaim } = useSession();
+  const { session, hasClaim } = useSession();
+  const settingsAvailability = useSettingsAvailable(session?.hostname ?? '', hasClaim(Claims.LIST_SETTINGS));
 
   const tabItems = [
     { id: 'overview', label: 'Overview', panel: <OverviewTab host={host} /> },
@@ -43,7 +46,10 @@ export const HostDetailPanel: React.FC<HostDetailPanelProps> = ({ host }) => {
     ...(isHealthy(host) && host.enabled && hasClaim(Claims.CREATE_VM)
       ? [{ id: 'check', label: 'Check', panel: <RequirementCheckTab host={host} /> }]
       : []),
-    // { id: 'settings', label: 'Settings', panel: <SettingsTab host={host} /> },
+    // Centralized settings console — stored on the orchestrator for this host.
+    ...(isHealthy(host) && host.enabled && hasClaim(Claims.LIST_SETTINGS) && settingsAvailability !== 'unavailable'
+      ? [{ id: 'settings', label: 'Settings', panel: <SettingsTab host={host} /> }]
+      : []),
     ...(isHealthy(host) && host.enabled ? [{ id: 'logs', label: 'Logs', panel: <LogsTab host={host} /> }] : []),
   ];
 

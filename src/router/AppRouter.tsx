@@ -25,6 +25,7 @@ import { ApiKeys } from '@/pages/ApiKeys/ApiKeys';
 import { Cache } from '@/pages/Cache/Cache';
 import { ReverseProxy } from '@/pages/ReverseProxy/ReverseProxy';
 import { Jobs } from '@/pages/Jobs/Jobs';
+import { Settings as SettingsPage } from '@/pages/Settings/Settings';
 import { isInsecureTrialMode } from '../utils/cryptoMode';
 import { InsecureModeBanner } from '../components/InsecureModeBanner';
 
@@ -160,6 +161,14 @@ export const router = createBrowserRouter([
             {
                 path: '/cache',
                 element: <Cache />,
+            },
+            {
+                path: '/settings',
+                element: (
+                    <ProtectedRoute requiredClaims={[ClaimPerms.LIST_SETTINGS]}>
+                        <SettingsPage />
+                    </ProtectedRoute>
+                ),
             },
             {
                 path: '/jobs',

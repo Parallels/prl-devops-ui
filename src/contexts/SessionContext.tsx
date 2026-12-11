@@ -4,6 +4,7 @@ import { HostHardwareInfo } from '../interfaces/devops';
 import { authService } from '../services/authService';
 import { decodeToken } from '../utils/tokenUtils';
 import { clearActiveHostId, setActiveHostId } from '../utils/activeHost';
+import { activateSettingsAvailability, clearSettingsAvailability } from '../hooks/useSettingsAvailable';
 
 /**
  * Session data representing the current connection state.
@@ -81,12 +82,18 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     const setSession = useCallback((data: SessionData) => {
         console.log('[Session] Connected to', data.serverUrl);
+        // Reset the settings-availability verdict for the target right at
+        // connection time — the nav and host tabs must never keep a stale
+        // "available" verdict from a previous target. The probe fires here
+        // rather than only on first mount, so switching hosts is covered too.
+        activateSettingsAvailability(data.hostname);
         setSessionState(data);
     }, []);
 
     const clearSession = useCallback(() => {
         console.log('[Session] Disconnected');
         clearActiveHostId();
+        clearSettingsAvailability();
         setSessionState(null);
     }, []);
 

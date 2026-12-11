@@ -12,6 +12,7 @@ import type { HostConfig } from '../../interfaces/Host';
 import { getPasswordKey, getApiKeyKey } from '../../utils/secretKeys';
 import { decodeToken } from '../../utils/tokenUtils';
 import { generateId } from '../../utils/id';
+import { findHostIndexByUrl, targetKeyFromUrl } from '../../utils/hostIdentity';
 import { devopsService } from '../../services/devops';
 import type { HostHardwareInfo } from '../../interfaces/devops';
 import { getOS } from '@/utils/utils';
@@ -84,7 +85,7 @@ export const LocalAgentForm: React.FC<LocalAgentFormProps> = ({ onBack, onContin
 
   const autoLogin = async () => {
     const baseUrl = `http://localhost:${portRef.current}`;
-    const hostname = 'localhost';
+    const hostname = targetKeyFromUrl(baseUrl);
     const pw = rootPasswordRef.current;
 
     try {
@@ -98,7 +99,7 @@ export const LocalAgentForm: React.FC<LocalAgentFormProps> = ({ onBack, onContin
       try { hardwareInfo = await devopsService.config.getHardwareInfo(hostname); } catch { /* non-fatal */ }
 
       const existingHosts = (await config.get<HostConfig[]>('hosts')) ?? [];
-      const existingIndex = existingHosts.findIndex((h) => h.hostname === hostname);
+      const existingIndex = findHostIndexByUrl(existingHosts, baseUrl);
       const willBeOnlyHost = !fromLogin && (existingIndex >= 0 ? existingHosts.length === 1 : existingHosts.length === 0);
 
       const hostEntry: HostConfig = {

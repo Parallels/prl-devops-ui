@@ -74,6 +74,29 @@ describe('AuthService base URL resolution', () => {
 
     await expect(service.getHostUrl('never-seen-host.example')).rejects.toThrow(/Refusing to fall back to a local address/);
   });
+
+  it('keeps two instances on one machine (different ports) as separate identities', async () => {
+    // Regression: normalizeHostname used to strip the port, so
+    // http://localhost:5080 and http://localhost:5081 shared one auth slot and
+    // whichever was registered last answered the other's requests — which made
+    // the catalog (no /settings routes) be probed against the orchestrator and
+    // wrongly mark the Settings nav item available.
+    const service = new AuthService();
+    service.setCredentials('http://localhost:5080', { url: 'http://localhost:5080', username: 'u', password: 'p', email: 'u', api_key: '' });
+    service.setCredentials('http://localhost:5081', { url: 'http://localhost:5081', username: 'u', password: 'p', email: 'u', api_key: '' });
+
+    await expect(service.getHostUrl('http://localhost:5080')).resolves.toBe('http://localhost:5080');
+    await expect(service.getHostUrl('http://localhost:5081')).resolves.toBe('http://localhost:5081');
+  });
+
+  it('does not answer one localhost port with the other port’s base URL', async () => {
+    // Only :5081 is registered. A request keyed to :5080 must NOT reuse the
+    // :5081 entry (the old port-stripping bug). Unregistered + no env → refuse.
+    const service = new AuthService();
+    service.setCredentials('http://localhost:5081', { url: 'http://localhost:5081', username: 'u', password: 'p', email: 'u', api_key: '' });
+
+    await expect(service.getHostUrl('http://localhost:5080')).rejects.toThrow(/No base URL configured/);
+  });
 });
 
 describe('AuthService login request', () => {
