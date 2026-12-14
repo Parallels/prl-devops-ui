@@ -59,3 +59,5 @@ notarize/
 .claude/
 coverage/
 .ai-agents/
+# Bundled prldevops sidecar (downloaded at build time — scripts/fetch-prldevops.sh)
+src-tauri/binaries/

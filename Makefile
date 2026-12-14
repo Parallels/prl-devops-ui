@@ -12,6 +12,21 @@ RESET  := $(shell tput -Txterm sgr0)
 # Load .env if present (used by signing and distribution)
 -include .env
 
+# Bundled prldevops sidecar (see scripts/fetch-prldevops.sh). Release builds
+# download the matching release asset BEFORE bundling: the app bundles it as a
+# resource (see src-tauri/tauri.conf.json `bundle.resources`). The staged file is
+# gitignored. The tag can be pinned with PRLDEVOPS_TAG=v1.1.9.
+PRLDEVOPS_TAG ?=
+PRLDEVOPS_TAG_ARG := $(if $(PRLDEVOPS_TAG),--tag "$(PRLDEVOPS_TAG)")
+
+# Fetch the sidecar for the given platform before bundling. Fails the build on
+# download/checksum failure.
+define FETCH_SIDECAR
+	GH_TOKEN="$${GH_TOKEN:-$$(gh auth token 2>/dev/null || true)}" \
+		scripts/fetch-prldevops.sh --platform $(1) $(PRLDEVOPS_TAG_ARG)
+endef
+
+
 ## Show this help
 help:
 	@echo ''
@@ -68,6 +83,13 @@ ui-kit-build:
 
 ## Build for macOS (Universal)
 build-macos:
+	$(call FETCH_SIDECAR,macos)
+	@if [ -n "$(APPLE_SIGNING_IDENTITY)" ]; then \
+		echo "Signing bundled prldevops sidecar..."; \
+		codesign --force --timestamp --options runtime \
+			--sign "$(APPLE_SIGNING_IDENTITY)" src-tauri/binaries/prldevops && \
+		codesign --verify --strict src-tauri/binaries/prldevops; \
+	fi
 	@echo "Updating Tauri configuration file with signing identity..."
 	@if [ -n "$(APPLE_SIGNING_IDENTITY)" ]; then \
 		jq --arg v "$(APPLE_SIGNING_IDENTITY)" '.bundle.macOS.signingIdentity = $$v' src-tauri/tauri.conf.json > src-tauri/tauri.conf.json.tmp && \
@@ -86,6 +108,7 @@ build-macos:
 
 ## Build for Windows (Requires Windows or Setup)
 build-windows:
+	$(call FETCH_SIDECAR,windows)
 	@SIGNING_KVU='$(SIGNING_KVU)' \
 	  SIGNING_KVI='$(SIGNING_KVI)' \
 	  SIGNING_KVS='$(SIGNING_KVS)' \
@@ -97,18 +120,21 @@ build-windows:
 
 ## Build for Linux
 build-linux:
+	$(call FETCH_SIDECAR,linux)
 	@TAURI_SIGNING_PRIVATE_KEY='$(TAURI_SIGNING_PRIVATE_KEY)' \
 	  TAURI_SIGNING_PRIVATE_KEY_PASSWORD='$(TAURI_SIGNING_PRIVATE_KEY_PASSWORD)' \
 	  npm run tauri build -- --target x86_64-unknown-linux-gnu
 
 ## Build for Linux (ARM64)
 build-linux-arm64:
+	$(call FETCH_SIDECAR,linux-arm64)
 	@TAURI_SIGNING_PRIVATE_KEY='$(TAURI_SIGNING_PRIVATE_KEY)' \
 	  TAURI_SIGNING_PRIVATE_KEY_PASSWORD='$(TAURI_SIGNING_PRIVATE_KEY_PASSWORD)' \
 	  npm run tauri build -- --target aarch64-unknown-linux-gnu
 
 ## Build for Windows (ARM64)
 build-windows-arm64:
+	$(call FETCH_SIDECAR,windows-arm64)
 	@SIGNING_KVU='$(SIGNING_KVU)' \
 	  SIGNING_KVI='$(SIGNING_KVI)' \
 	  SIGNING_KVS='$(SIGNING_KVS)' \

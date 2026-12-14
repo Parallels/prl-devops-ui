@@ -12,6 +12,8 @@ on:
         required: true
         type: string
     secrets:
+      GH_WORKFLOW_TOKEN:
+        required: true
       APPLE_CERTIFICATE:
         required: false
       APPLE_CERT_PASSWORD:
@@ -196,6 +198,7 @@ jobs:
       - name: Build Tauri — Linux
         if: inputs.platform == 'linux'
         env:
+          GH_TOKEN: ${{ secrets.GH_WORKFLOW_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: make build-linux
@@ -203,6 +206,7 @@ jobs:
       - name: Build Tauri — macOS (universal)
         if: inputs.platform == 'macos'
         run: |
+          export GH_TOKEN="${{ secrets.GH_WORKFLOW_TOKEN }}"
           export APPLE_SIGNING_IDENTITY="Developer ID Application: Parallels International GmbH (4C6364ACXT)"
           export TAURI_SIGNING_PRIVATE_KEY="${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}"
           export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}"
@@ -233,6 +237,7 @@ jobs:
       - name: Build Tauri — Windows
         if: inputs.platform == 'windows'
         env:
+          GH_TOKEN: ${{ secrets.GH_WORKFLOW_TOKEN }}
           SIGNING_KVI: ${{ secrets.PARALLELS_BUILD_KV_SPN_USER }}
           SIGNING_KVS: ${{ secrets.PARALLELS_BUILD_KV_SPN_KEY }}
           SIGNING_KVC: parallels-international-gmbh-digicert-ev-codesign-2024-2027
@@ -245,6 +250,7 @@ jobs:
       - name: Build Tauri — Linux (ARM64)
         if: inputs.platform == 'linux-arm64'
         env:
+          GH_TOKEN: ${{ secrets.GH_WORKFLOW_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: make build-linux-arm64
@@ -252,6 +258,7 @@ jobs:
       - name: Build Tauri — Windows (ARM64)
         if: inputs.platform == 'windows-arm64'
         env:
+          GH_TOKEN: ${{ secrets.GH_WORKFLOW_TOKEN }}
           SIGNING_KVI: ${{ secrets.PARALLELS_BUILD_KV_SPN_USER }}
           SIGNING_KVS: ${{ secrets.PARALLELS_BUILD_KV_SPN_KEY }}
           SIGNING_KVC: parallels-international-gmbh-digicert-ev-codesign-2024-2027
