@@ -1,4 +1,4 @@
-.PHONY: help install dev build build-web build-all build-windows build-macos build-linux build-linux-arm64 build-windows-arm64 ios android check clean
+.PHONY: help install dev build build-web build-all build-windows build-macos build-linux build-linux-arm64 build-windows-arm64 ios android check clean fetch-sidecar
 .PHONY: lint test test-coverage ui-kit-lint ui-kit-build
 
 # Default target
@@ -50,8 +50,20 @@ test-coverage:
 dev:
 	npm run tauri dev
 
-## Build for current OS (Tauri desktop app)
+## Fetch the prldevops sidecar (skipped when SKIP_SIDECAR_FETCH=1)
+fetch-sidecar:
+	@if [ "$(SKIP_SIDECAR_FETCH)" = "1" ]; then \
+		echo "SKIP_SIDECAR_FETCH=1 — skipping sidecar fetch"; \
+	elif [ -z "$(DEVOPS_SIDECAR_PLATFORM)" ]; then \
+		echo "DEVOPS_SIDECAR_PLATFORM is not set — pass --platform (e.g. DEVOPS_SIDECAR_PLATFORM=darwin make fetch-sidecar)"; \
+	else \
+		scripts/fetch-sidecar.sh --platform $(DEVOPS_SIDECAR_PLATFORM) $(if $(DEVOPS_SIDECAR_VERSION),--release-version $(DEVOPS_SIDECAR_VERSION)); \
+	fi
+
+## Build for the current OS (Tauri desktop app)
+## DEVOPS_SIDECAR_PLATFORM overrides the target platform (default: this OS).
 build:
+	@scripts/fetch-sidecar.sh --platform $(or $(DEVOPS_SIDECAR_PLATFORM),$(shell uname -s | tr "[:upper:]" "[:lower:]" | sed "s/^darwin$$/darwin/;s/^linux$$/linux/;s/^msys_nt$$/windows/")) $(if $(DEVOPS_SIDECAR_VERSION),--release-version $(DEVOPS_SIDECAR_VERSION))
 	npm run tauri build
 
 ## Build web application only
@@ -68,6 +80,7 @@ ui-kit-build:
 
 ## Build for macOS (Universal)
 build-macos:
+	scripts/fetch-sidecar.sh --platform darwin --if-missing $(if $(DEVOPS_SIDECAR_VERSION),--release-version $(DEVOPS_SIDECAR_VERSION))
 	@echo "Updating Tauri configuration file with signing identity..."
 	@if [ -n "$(APPLE_SIGNING_IDENTITY)" ]; then \
 		jq --arg v "$(APPLE_SIGNING_IDENTITY)" '.bundle.macOS.signingIdentity = $$v' src-tauri/tauri.conf.json > src-tauri/tauri.conf.json.tmp && \
@@ -86,6 +99,7 @@ build-macos:
 
 ## Build for Windows (Requires Windows or Setup)
 build-windows:
+	scripts/fetch-sidecar.sh --platform windows --if-missing $(if $(DEVOPS_SIDECAR_VERSION),--release-version $(DEVOPS_SIDECAR_VERSION))
 	@SIGNING_KVU='$(SIGNING_KVU)' \
 	  SIGNING_KVI='$(SIGNING_KVI)' \
 	  SIGNING_KVS='$(SIGNING_KVS)' \
@@ -97,18 +111,21 @@ build-windows:
 
 ## Build for Linux
 build-linux:
+	scripts/fetch-sidecar.sh --platform linux --if-missing $(if $(DEVOPS_SIDECAR_VERSION),--release-version $(DEVOPS_SIDECAR_VERSION))
 	@TAURI_SIGNING_PRIVATE_KEY='$(TAURI_SIGNING_PRIVATE_KEY)' \
 	  TAURI_SIGNING_PRIVATE_KEY_PASSWORD='$(TAURI_SIGNING_PRIVATE_KEY_PASSWORD)' \
 	  npm run tauri build -- --target x86_64-unknown-linux-gnu
 
 ## Build for Linux (ARM64)
 build-linux-arm64:
+	scripts/fetch-sidecar.sh --platform linux-arm64 --if-missing $(if $(DEVOPS_SIDECAR_VERSION),--release-version $(DEVOPS_SIDECAR_VERSION))
 	@TAURI_SIGNING_PRIVATE_KEY='$(TAURI_SIGNING_PRIVATE_KEY)' \
 	  TAURI_SIGNING_PRIVATE_KEY_PASSWORD='$(TAURI_SIGNING_PRIVATE_KEY_PASSWORD)' \
 	  npm run tauri build -- --target aarch64-unknown-linux-gnu
 
 ## Build for Windows (ARM64)
 build-windows-arm64:
+	scripts/fetch-sidecar.sh --platform windows-arm64 --if-missing $(if $(DEVOPS_SIDECAR_VERSION),--release-version $(DEVOPS_SIDECAR_VERSION))
 	@SIGNING_KVU='$(SIGNING_KVU)' \
 	  SIGNING_KVI='$(SIGNING_KVI)' \
 	  SIGNING_KVS='$(SIGNING_KVS)' \

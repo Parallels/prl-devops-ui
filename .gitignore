@@ -59,3 +59,5 @@ notarize/
 .claude/
 coverage/
 .ai-agents/
+# Sidecar binaries staged at build time (fetched by scripts/fetch-sidecar.sh)
+src-tauri/binaries/

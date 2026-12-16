@@ -192,6 +192,23 @@ jobs:
         if: inputs.platform == 'windows' || inputs.platform == 'windows-arm64'
         run: dotnet tool install --global AzureSignTool
 
+      # ── Fetch the prldevops sidecar ──────────────────────────────────────
+      # --if-missing: the macOS job signs this binary before make build-macos,
+      # which must NOT re-download/re-extract it (that would drop the signature).
+      - name: Fetch prldevops sidecar
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PLATFORM="${{ inputs.platform }}"
+          case "$PLATFORM" in
+            macos)        scripts/fetch-sidecar.sh --platform darwin --if-missing ;;
+            linux)        scripts/fetch-sidecar.sh --platform linux --if-missing ;;
+            windows)      scripts/fetch-sidecar.sh --platform windows --if-missing ;;
+            linux-arm64)  scripts/fetch-sidecar.sh --platform linux-arm64 --if-missing ;;
+            windows-arm64) scripts/fetch-sidecar.sh --platform windows-arm64 --if-missing ;;
+            *) echo "Unsupported platform: $PLATFORM" && exit 1 ;;
+          esac
+
       # ── Build ─────────────────────────────────────────────────────────────
       - name: Build Tauri — Linux
         if: inputs.platform == 'linux'
@@ -199,6 +216,17 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: make build-linux
+
+      - name: Sign prldevops sidecar (macOS)
+        if: inputs.platform == 'macos'
+        # The sidecar is a resource executable shipped inside the .app bundle:
+        # sign it before the outer app is sealed, otherwise the hardened
+        # runtime refuses to exec it.
+        run: |
+          codesign --force --timestamp --options runtime \
+            --sign "Developer ID Application: Parallels International GmbH (4C6364ACXT)" \
+            src-tauri/binaries/prldevops
+          codesign --verify --strict src-tauri/binaries/prldevops
 
       - name: Build Tauri — macOS (universal)
         if: inputs.platform == 'macos'
